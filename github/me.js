@@ -44,6 +44,10 @@ async function(args) {
         const resp = await fetch(url, { credentials: 'include', headers: { Accept: 'text/html' } });
         attempts.push(url + ' -> HTTP ' + resp.status + (resp.url !== url ? ' (final: ' + resp.url + ')' : ''));
         if (!resp.ok) continue;
+        // 未登录时 dashboard 会被重定向到 /login：直接判未登录，省掉后面那次首页请求
+        let path = '';
+        try { path = new URL(resp.url).pathname; } catch (e) { /* resp.url 异常时按原流程继续 */ }
+        if (path.indexOf('/login') === 0 || path.indexOf('/session') === 0) break;
         const found = metaLogin(await resp.text());
         if (found) {
           login = found;
@@ -127,9 +131,9 @@ async function(args) {
   } catch (e) {
     attempts.push(profileUrl + ' -> ' + e.name + ': ' + e.message);
     return {
-      error: e.name + ': ' + e.message + ' for ' + apiUrl,
+      error: e.name + ': ' + e.message + ' for ' + profileUrl,
       hint: 'Current login: ' + login + ' (from ' + loginSource + ')',
-      url: apiUrl,
+      url: profileUrl,
       attempts
     };
   }
