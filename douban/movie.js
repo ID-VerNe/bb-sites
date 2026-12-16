@@ -78,7 +78,7 @@ async function(args) {
   try {
     const pageResp = await fetch(pageUrl, {credentials: 'include', redirect: 'manual'});
     if (pageResp.type === 'opaqueredirect') {
-      warn('PAGE_REDIRECTED', 'Redirected away from ' + pageUrl + ' (Douban sec anti-bot check, cross-origin response without CORS header)');
+      warn('PAGE_REDIRECTED', 'Detail page request was redirected or blocked, page fields skipped (url: ' + pageUrl + ')');
     } else if (!pageResp.ok) {
       warn('PAGE_HTTP', 'HTTP ' + pageResp.status + ' (url: ' + pageUrl + ')');
     } else {
@@ -167,16 +167,6 @@ async function(args) {
     }
   }
 
-  // 除了同源 JSON 之外一个数据源都没拿到：明确失败，并把每个请求 URL 带出去。
-  if (!rich && !doc) {
-    return {
-      error: 'Failed to fetch movie detail: ' + warnings.map(function(w) { return w.message; }).join('; '),
-      hint: 'Douban answered with an anti-bot check instead of the detail page (url: ' + pageUrl +
-        '). Open that page in the browser once to pass the check, then retry.',
-      url: pageUrl
-    };
-  }
-
   // 解析 info 区块（IMDb / 又名 / 语言 / 上映日期）
   const parseInfo = function(text) {
     const result = {};
@@ -189,6 +179,8 @@ async function(args) {
   };
   const infoFields = parseInfo(info);
 
+  // 到这一步 subject_abstract 一定成功，所以核心字段照常返回；
+  // rexxar / 详情页 / 短评接口的失败都只写进 warnings，不让可选增强拖垮整条命令。
   return {
     id: s.id,
     title: s.title,
