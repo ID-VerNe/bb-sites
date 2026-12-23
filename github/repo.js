@@ -4,18 +4,18 @@
   "description": "获取 GitHub 仓库信息",
   "domain": "github.com",
   "args": {
-    "repo": {"required": true, "description": "owner/repo format (e.g. epiral/bb-browser)"}
+    "repo": {"required": true, "description": "owner/repo format (e.g. ID-VerNe/bb-browser)"}
   },
   "capabilities": ["network"],
   "readOnly": true,
-  "example": "bb-browser site github/repo epiral/bb-browser"
+  "example": "bb-browser site github/repo ID-VerNe/bb-browser"
 }
 */
 
 async function(args) {
   if (!args.repo) return {error: 'Missing argument: repo', hint: 'Use owner/repo format'};
   const parts = args.repo.split('/');
-  if (parts.length !== 2) return {error: 'Invalid repo format', hint: 'Use owner/repo format (e.g. epiral/pinix)'};
+  if (parts.length !== 2) return {error: 'Invalid repo format', hint: 'Use owner/repo format (e.g. ID-VerNe/bb-browser)'};
 
   const url = `https://github.com/${args.repo}`;
   const resp = await fetch(url, {credentials: 'include'});

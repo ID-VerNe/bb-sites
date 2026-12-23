@@ -9,7 +9,7 @@
   },
   "capabilities": ["network"],
   "readOnly": true,
-  "example": "bb-browser site github/issues epiral/bb-browser"
+  "example": "bb-browser site github/issues ID-VerNe/bb-browser"
 }
 */
 

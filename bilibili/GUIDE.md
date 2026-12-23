@@ -19,11 +19,8 @@ bb-browser 通过 Chrome 扩展与浏览器通信。首次运行 `bb-browser sta
 ### 3. 安装 bb-sites adapter 库
 
 ```bash
-# 从 fork 安装（包含本文档所需的全部脚本）
-git clone -b feat/bilibili-opus https://github.com/shing19/bb-sites.git ~/.bb-browser/bb-sites
-
-# 或者从上游安装（PR 合并后可用）
-# git clone https://github.com/epiral/bb-sites.git ~/.bb-browser/bb-sites
+# 从社区库安装（包含本文档所需的全部脚本）
+git clone https://github.com/ID-VerNe/bb-sites.git ~/.bb-browser/bb-sites
 ```
 
 ### 4. 安装 bb-user-videos 快捷命令

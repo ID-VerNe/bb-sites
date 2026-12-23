@@ -1,6 +1,6 @@
 # bb-sites
 
-Community site adapters for [bb-browser](https://github.com/epiral/bb-browser) — turning websites into CLI commands.
+Community site adapters for [bb-browser](https://github.com/ID-VerNe/bb-browser) — turning websites into CLI commands.
 
 Each site adapter is a JS function that runs inside your browser via `bb-browser eval`. The browser is already logged in — no API keys, no cookie extraction, no anti-bot bypass.
 
@@ -133,7 +133,7 @@ bb-browser site reddit/thread https://reddit.com/r/programming/comments/...
 bb-browser site weibo/hot
 
 # Tech research
-bb-browser site github/repo epiral/bb-browser
+bb-browser site github/repo ID-VerNe/bb-browser
 bb-browser site hackernews/top 10
 bb-browser site stackoverflow/search "python async await"
 bb-browser site arxiv/search "large language model"
@@ -207,19 +207,19 @@ async function(args) {
 
 ```bash
 # Option A: with gh CLI
-gh repo fork epiral/bb-sites --clone
+gh repo fork ID-VerNe/bb-sites --clone
 cd bb-sites && git checkout -b feat-mysite
 # add adapter files
 git push -u origin feat-mysite
 gh pr create
 
 # Option B: with bb-browser (no gh needed)
-bb-browser site github/fork epiral/bb-sites
+bb-browser site github/fork ID-VerNe/bb-sites
 git clone https://github.com/YOUR_USER/bb-sites && cd bb-sites
 git checkout -b feat-mysite
 # add adapter files
 git push -u origin feat-mysite
-bb-browser site github/pr-create epiral/bb-sites --title "feat(mysite): add adapters" --head "YOUR_USER:feat-mysite"
+bb-browser site github/pr-create ID-VerNe/bb-sites --title "feat(mysite): add adapters" --head "YOUR_USER:feat-mysite"
 ```
 
 ## Private Adapters

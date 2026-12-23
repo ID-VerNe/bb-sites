@@ -1,6 +1,6 @@
 # bbb — 搜狐号数据采集
 
-基于 [bb-browser](https://github.com/epiral/bb-browser) 的搜狐号数据采集工具。
+基于 [bb-browser](https://github.com/ID-VerNe/bb-browser) 的搜狐号数据采集工具。
 
 ---
 

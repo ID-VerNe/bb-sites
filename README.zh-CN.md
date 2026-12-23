@@ -1,6 +1,6 @@
 # bb-sites
 
-[bb-browser](https://github.com/epiral/bb-browser) 的社区网站适配器 — 把网站变成 CLI 命令。
+[bb-browser](https://github.com/ID-VerNe/bb-browser) 的社区网站适配器 — 把网站变成 CLI 命令。
 
 每个适配器是一个 JS 函数，通过 `bb-browser eval` 在你的浏览器里运行。浏览器已经登录了 — 不需要 API key，不需要偷 Cookie，不需要反爬。
 
@@ -133,7 +133,7 @@ bb-browser site reddit/thread https://reddit.com/r/programming/comments/...
 bb-browser site weibo/hot
 
 # 技术调研
-bb-browser site github/repo epiral/bb-browser
+bb-browser site github/repo ID-VerNe/bb-browser
 bb-browser site hackernews/top 10
 bb-browser site stackoverflow/search "python async await"
 bb-browser site arxiv/search "large language model"
@@ -186,19 +186,19 @@ async function(args) {
 
 ```bash
 # 方式 A：使用 gh CLI
-gh repo fork epiral/bb-sites --clone
+gh repo fork ID-VerNe/bb-sites --clone
 cd bb-sites && git checkout -b feat-mysite
 # 添加适配器文件
 git push -u origin feat-mysite
 gh pr create
 
 # 方式 B：使用 bb-browser（不需要 gh）
-bb-browser site github/fork epiral/bb-sites
+bb-browser site github/fork ID-VerNe/bb-sites
 git clone https://github.com/你的用户名/bb-sites && cd bb-sites
 git checkout -b feat-mysite
 # 添加适配器文件
 git push -u origin feat-mysite
-bb-browser site github/pr-create epiral/bb-sites --title "feat(mysite): 添加适配器" --head "你的用户名:feat-mysite"
+bb-browser site github/pr-create ID-VerNe/bb-sites --title "feat(mysite): 添加适配器" --head "你的用户名:feat-mysite"
 ```
 
 ## 私有适配器
