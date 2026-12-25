@@ -15,22 +15,22 @@
 async function(args) {
   if (!args.query) return {error: 'Missing argument: query', hint: '请提供搜索关键词'};
 
-  var csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
+  let csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
   if (!csrftoken) return {error: 'Not logged in', hint: '请先在浏览器中登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
   csrftoken = csrftoken.split('=')[1];
 
-  var docId;
-  var queryName = 'PolarisSearchBoxRefetchableQuery';
-  var suffixes = ['', '.graphql'];
-  for (var i = 0; i < suffixes.length; i++) {
+  let docId;
+  const queryName = 'PolarisSearchBoxRefetchableQuery';
+  const suffixes = ['', '.graphql'];
+  for (let i = 0; i < suffixes.length; i++) {
     try {
-      var mod = require(queryName + suffixes[i]);
+      const mod = require(queryName + suffixes[i]);
       if (mod && mod.params && mod.params.id) { docId = mod.params.id; break; }
     } catch(e) {}
   }
   if (!docId) return {error: 'Query module not found: ' + queryName, hint: '刷新页面后重试'};
 
-  var variables = {
+  const variables = {
     data: {
       context: 'blended',
       include_reel: 'true',
@@ -42,13 +42,13 @@ async function(args) {
     hasQuery: true
   };
 
-  var body = new URLSearchParams({
+  const body = new URLSearchParams({
     doc_id: docId,
     variables: JSON.stringify(variables),
     fb_api_req_friendly_name: queryName
   });
 
-  var resp = await fetch('/graphql/query', {
+  const resp = await fetch('/graphql/query', {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -62,12 +62,12 @@ async function(args) {
 
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: '请求失败，可能需要重新登录'};
 
-  var d = await resp.json();
-  var conn = d.data && d.data.xdt_api__v1__fbsearch__topsearch_connection;
+  const d = await resp.json();
+  const conn = d.data && d.data.xdt_api__v1__fbsearch__topsearch_connection;
   if (!conn) return {error: 'Unexpected response', hint: '响应格式异常，刷新页面后重试'};
 
-  var users = (conn.users || []).map(function(u) {
-    var user = u.user || u;
+  const users = (conn.users || []).map(function(u) {
+    const user = u.user || u;
     return {
       pk: user.pk || user.pk_id,
       username: user.username,
@@ -78,8 +78,8 @@ async function(args) {
     };
   });
 
-  var hashtags = (conn.hashtags || []).map(function(h) {
-    var tag = h.hashtag || h;
+  const hashtags = (conn.hashtags || []).map(function(h) {
+    const tag = h.hashtag || h;
     return {
       name: tag.name,
       media_count: tag.media_count || null

@@ -15,8 +15,8 @@
 // Always resolves to {ok, status, url, data?, error?}; never rejects.
 function xueqiuJson(url, options) {
   options = options || {};
-  var timeout = options.timeout || 15000;
-  var fullUrl;
+  const timeout = options.timeout || 15000;
+  let fullUrl;
   try {
     fullUrl = new URL(url, location.href).href;
   } catch (e) {
@@ -24,8 +24,8 @@ function xueqiuJson(url, options) {
   }
 
   return new Promise(function(resolve) {
-    var settled = false;
-    var xhr = new XMLHttpRequest();
+    let settled = false;
+    const xhr = new XMLHttpRequest();
 
     function finish(result) {
       if (settled) return;
@@ -43,18 +43,18 @@ function xueqiuJson(url, options) {
     }
 
     xhr.onload = function() {
-      var status = xhr.status;
+      const status = xhr.status;
       if (status < 200 || status >= 300) {
-        var detail = '';
+        let detail = '';
         try {
-          var errBody = JSON.parse(xhr.responseText);
+          const errBody = JSON.parse(xhr.responseText);
           if (errBody && (errBody.error_description || errBody.error_code)) {
             detail = ': ' + (errBody.error_description || '') + (errBody.error_code ? ' (' + errBody.error_code + ')' : '');
           }
         } catch (e) {}
         return finish({ok: false, status: status, url: fullUrl, body: xhr.responseText, error: 'HTTP ' + status + ' for ' + fullUrl + detail});
       }
-      var data;
+      let data;
       try {
         data = JSON.parse(xhr.responseText);
       } catch (e) {

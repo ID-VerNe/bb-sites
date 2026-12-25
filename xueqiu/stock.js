@@ -14,10 +14,10 @@
 async function(args) {
   if (!args.symbol) return {error: 'Missing argument: symbol', hint: '请输入股票代码，如 SH600519'};
 
-  var symbol = args.symbol.toUpperCase();
-  var resp = await fetch('https://stock.xueqiu.com/v5/stock/batch/quote.json?symbol=' + encodeURIComponent(symbol), {credentials: 'include'});
+  const symbol = args.symbol.toUpperCase();
+  const resp = await fetch('https://stock.xueqiu.com/v5/stock/batch/quote.json?symbol=' + encodeURIComponent(symbol), {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
-  var d = await resp.json();
+  const d = await resp.json();
 
   if (!d.data || !d.data.items || d.data.items.length === 0) return {error: '未找到股票: ' + symbol};
 
@@ -29,9 +29,9 @@ async function(args) {
     return v.toString();
   }
 
-  var item = d.data.items[0];
-  var q = item.quote || {};
-  var m = item.market || {};
+  const item = d.data.items[0];
+  const q = item.quote || {};
+  const m = item.market || {};
 
   return {
     name: q.name,

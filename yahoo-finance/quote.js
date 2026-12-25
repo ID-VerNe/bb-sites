@@ -14,12 +14,12 @@
 async function(args) {
   if (!args.symbol) return {error: 'Missing argument: symbol', hint: 'Please provide a stock ticker symbol, e.g. AAPL'};
 
-  var symbol = args.symbol.toUpperCase().trim();
+  const symbol = args.symbol.toUpperCase().trim();
 
   // Try v7 quote API first
-  var url = 'https://query1.finance.yahoo.com/v7/finance/quote?symbols=' + encodeURIComponent(symbol);
-  var resp;
-  var data;
+  const url = 'https://query1.finance.yahoo.com/v7/finance/quote?symbols=' + encodeURIComponent(symbol);
+  let resp;
+  let data;
 
   try {
     resp = await fetch(url, {
@@ -31,9 +31,9 @@ async function(args) {
 
     if (resp.ok) {
       data = await resp.json();
-      var results = data && data.quoteResponse && data.quoteResponse.result;
+      const results = data && data.quoteResponse && data.quoteResponse.result;
       if (results && results.length > 0) {
-        var q = results[0];
+        const q = results[0];
         return formatQuote(q);
       }
     }
@@ -43,7 +43,7 @@ async function(args) {
 
   // Fallback: try v8 chart API
   try {
-    var chartUrl = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(symbol) + '?interval=1d&range=1d';
+    const chartUrl = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(symbol) + '?interval=1d&range=1d';
     resp = await fetch(chartUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
@@ -53,7 +53,7 @@ async function(args) {
 
     if (resp.ok) {
       data = await resp.json();
-      var chart = data && data.chart && data.chart.result && data.chart.result[0];
+      const chart = data && data.chart && data.chart.result && data.chart.result[0];
       if (chart) {
         return formatChart(chart, symbol);
       }
@@ -64,7 +64,7 @@ async function(args) {
 
   // Fallback: scrape from Yahoo Finance page via page context
   try {
-    var pageUrl = 'https://finance.yahoo.com/quote/' + encodeURIComponent(symbol) + '/';
+    const pageUrl = 'https://finance.yahoo.com/quote/' + encodeURIComponent(symbol) + '/';
     resp = await fetch(pageUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
@@ -73,15 +73,15 @@ async function(args) {
     });
 
     if (resp.ok) {
-      var html = await resp.text();
+      const html = await resp.text();
 
       // Try to extract JSON data embedded in the page
-      var jsonMatch = html.match(/root\.App\.main\s*=\s*(\{.*?\});\s*\n/);
+      const jsonMatch = html.match(/root\.App\.main\s*=\s*(\{.*?\});\s*\n/);
       if (jsonMatch) {
-        var appData = JSON.parse(jsonMatch[1]);
-        var stores = appData && appData.context && appData.context.dispatcher && appData.context.dispatcher.stores;
+        const appData = JSON.parse(jsonMatch[1]);
+        const stores = appData && appData.context && appData.context.dispatcher && appData.context.dispatcher.stores;
         if (stores && stores.QuoteSummaryStore && stores.QuoteSummaryStore.price) {
-          var price = stores.QuoteSummaryStore.price;
+          const price = stores.QuoteSummaryStore.price;
           return {
             symbol: symbol,
             name: price.shortName || price.longName || symbol,
@@ -98,10 +98,10 @@ async function(args) {
       }
 
       // Try to extract from newer page format (FinanceConfigStore or similar)
-      var titleMatch = html.match(/<title>([^<]+)<\/title>/);
-      var priceMatch = html.match(/data-testid="qsp-price"[^>]*>([^<]+)</);
-      var changeMatch = html.match(/data-testid="qsp-price-change"[^>]*>([^<]+)</);
-      var changePctMatch = html.match(/data-testid="qsp-price-change-percent"[^>]*>([^<]+)</);
+      const titleMatch = html.match(/<title>([^<]+)<\/title>/);
+      const priceMatch = html.match(/data-testid="qsp-price"[^>]*>([^<]+)</);
+      const changeMatch = html.match(/data-testid="qsp-price-change"[^>]*>([^<]+)</);
+      const changePctMatch = html.match(/data-testid="qsp-price-change-percent"[^>]*>([^<]+)</);
 
       if (priceMatch) {
         return {
@@ -150,16 +150,16 @@ async function(args) {
   }
 
   function formatChart(chart, sym) {
-    var meta = chart.meta || {};
-    var indicators = chart.indicators;
-    var quoteData = indicators && indicators.quote && indicators.quote[0];
-    var timestamps = chart.timestamp || [];
+    const meta = chart.meta || {};
+    const indicators = chart.indicators;
+    const quoteData = indicators && indicators.quote && indicators.quote[0];
+    const timestamps = chart.timestamp || [];
 
-    var lastIdx = timestamps.length - 1;
-    var currentPrice = meta.regularMarketPrice || (quoteData && quoteData.close && quoteData.close[lastIdx]);
-    var prevClose = meta.previousClose || meta.chartPreviousClose;
-    var change = (currentPrice != null && prevClose != null) ? (currentPrice - prevClose) : null;
-    var changePct = (change != null && prevClose) ? ((change / prevClose) * 100) : null;
+    const lastIdx = timestamps.length - 1;
+    const currentPrice = meta.regularMarketPrice || (quoteData && quoteData.close && quoteData.close[lastIdx]);
+    const prevClose = meta.previousClose || meta.chartPreviousClose;
+    const change = (currentPrice != null && prevClose != null) ? (currentPrice - prevClose) : null;
+    const changePct = (change != null && prevClose) ? ((change / prevClose) * 100) : null;
 
     return {
       symbol: meta.symbol || sym,

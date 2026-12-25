@@ -22,30 +22,30 @@ async function(args) {
 
   const items = [];
   doc.querySelectorAll('.grid_view .item').forEach(function(el) {
-    var rank = el.querySelector('.pic em');
-    var titleEl = el.querySelector('.hd a .title');
-    var otherTitleEl = el.querySelector('.hd a .other');
-    var ratingEl = el.querySelector('.rating_num');
-    var link = el.querySelector('.hd a');
-    var quoteEl = el.querySelector('.quote .inq') || el.querySelector('.quote span');
-    var infoEl = el.querySelector('.bd p');
+    const rank = el.querySelector('.pic em');
+    const titleEl = el.querySelector('.hd a .title');
+    const otherTitleEl = el.querySelector('.hd a .other');
+    const ratingEl = el.querySelector('.rating_num');
+    const link = el.querySelector('.hd a');
+    const quoteEl = el.querySelector('.quote .inq') || el.querySelector('.quote span');
+    const infoEl = el.querySelector('.bd p');
 
     // Vote count is in a span like "3268455人评价"
-    var voteSpans = el.querySelectorAll('.bd div span');
-    var votes = null;
+    const voteSpans = el.querySelectorAll('.bd div span');
+    let votes = null;
     voteSpans.forEach(function(sp) {
-      var m = sp.textContent.match(/(\d+)人评价/);
+      const m = sp.textContent.match(/(\d+)人评价/);
       if (m) votes = parseInt(m[1]);
     });
 
-    var id = link?.href?.match(/subject\/(\d+)/)?.[1];
+    const id = link?.href?.match(/subject\/(\d+)/)?.[1];
 
     // Parse info line for director, year, region, genre
-    var infoText = infoEl ? infoEl.textContent.trim() : '';
-    var lines = infoText.split('\n').map(function(l) { return l.trim(); }).filter(Boolean);
-    var directorLine = lines[0] || '';
-    var metaLine = lines[1] || '';
-    var metaParts = metaLine.split('/').map(function(p) { return p.trim(); });
+    const infoText = infoEl ? infoEl.textContent.trim() : '';
+    const lines = infoText.split('\n').map(function(l) { return l.trim(); }).filter(Boolean);
+    const directorLine = lines[0] || '';
+    const metaLine = lines[1] || '';
+    const metaParts = metaLine.split('/').map(function(p) { return p.trim(); });
 
     items.push({
       rank: rank ? parseInt(rank.textContent) : null,

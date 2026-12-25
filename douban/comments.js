@@ -35,7 +35,7 @@ async function(args) {
   const ratingMap = {'1': '很差', '2': '较差', '3': '还行', '4': '推荐', '5': '力荐'};
 
   const comments = (d.result.normal || []).map(function(c) {
-    var userId = c.user?.path?.match(/people\/([^/]+)/)?.[1];
+    const userId = c.user?.path?.match(/people\/([^/]+)/)?.[1];
     return {
       id: c.id,
       author: c.user?.name || '',

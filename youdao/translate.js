@@ -14,13 +14,13 @@
 
 async function(args) {
   if (!args.query) return {error: 'Missing argument: query'};
-  var q = args.query.trim();
+  const q = args.query.trim();
 
-  var resp = await fetch('https://dict.youdao.com/jsonapi_s?doctype=json&jsonversion=4&q=' + encodeURIComponent(q), {credentials: 'include'});
+  const resp = await fetch('https://dict.youdao.com/jsonapi_s?doctype=json&jsonversion=4&q=' + encodeURIComponent(q), {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status};
-  var d = await resp.json();
+  const d = await resp.json();
 
-  var result = {query: q, language: (d.meta && d.meta.guessLanguage) || null};
+  const result = {query: q, language: (d.meta && d.meta.guessLanguage) || null};
 
   // --- Sentence translation (fanyi) ---
   if (d.fanyi && d.fanyi.tran) {
@@ -32,7 +32,7 @@ async function(args) {
 
   // --- Phonetic (simple) ---
   if (d.simple && d.simple.word && d.simple.word[0]) {
-    var w = d.simple.word[0];
+    const w = d.simple.word[0];
     result.phonetic = {};
     if (w.usphone) result.phonetic.us = w.usphone;
     if (w.ukphone) result.phonetic.uk = w.ukphone;
@@ -63,7 +63,7 @@ async function(args) {
 
   // --- Web translations ---
   if (d.web_trans && d.web_trans['web-translation']) {
-    var wt = d.web_trans['web-translation'];
+    const wt = d.web_trans['web-translation'];
     result.webTranslations = wt.slice(0, 5).map(function(item) {
       return {
         key: item.key,

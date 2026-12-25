@@ -17,8 +17,8 @@ async function(args) {
   const q = encodeURIComponent(args.keyword);
 
   // Try the rich search_suggest endpoint (requires www.douban.com origin)
-  var resp;
-  var usedFallback = false;
+  let resp;
+  let usedFallback = false;
   try {
     resp = await fetch('https://www.douban.com/j/search_suggest?q=' + q, {credentials: 'include'});
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
@@ -33,11 +33,11 @@ async function(args) {
   }
 
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
-  var d = await resp.json();
+  const d = await resp.json();
 
   if (usedFallback) {
     // subject_suggest returns an array directly
-    var items = (Array.isArray(d) ? d : []).map(function(c, i) {
+    const items = (Array.isArray(d) ? d : []).map(function(c, i) {
       return {
         rank: i + 1,
         id: c.id,
@@ -61,10 +61,10 @@ async function(args) {
   }
 
   // Rich search_suggest response with cards
-  var cards = (d.cards || []).map(function(c, i) {
-    var id = c.url && c.url.match(/subject\/(\d+)/);
+  const cards = (d.cards || []).map(function(c, i) {
+    let id = c.url && c.url.match(/subject\/(\d+)/);
     id = id ? id[1] : null;
-    var ratingMatch = c.card_subtitle && c.card_subtitle.match(/([\d.]+)分/);
+    const ratingMatch = c.card_subtitle && c.card_subtitle.match(/([\d.]+)分/);
     return {
       rank: i + 1,
       id: id,
@@ -79,7 +79,7 @@ async function(args) {
     };
   });
 
-  var suggestions = d.words || [];
+  const suggestions = d.words || [];
 
   return {
     keyword: args.keyword,

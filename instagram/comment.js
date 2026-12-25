@@ -17,13 +17,13 @@ async function(args) {
   if (!args.pk) return {error: 'Missing argument: pk', hint: '请提供帖子 pk ID'};
   if (!args.text) return {error: 'Missing argument: text', hint: '请提供评论内容'};
 
-  var csrfMatch = document.cookie.match(/csrftoken=([^;]+)/);
+  const csrfMatch = document.cookie.match(/csrftoken=([^;]+)/);
   if (!csrfMatch) return {error: 'Not logged in', hint: '请先登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
 
-  var body = new URLSearchParams();
+  const body = new URLSearchParams();
   body.append('comment_text', args.text);
 
-  var resp = await fetch('/api/v1/web/comments/' + args.pk + '/add/', {
+  const resp = await fetch('/api/v1/web/comments/' + args.pk + '/add/', {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -36,6 +36,6 @@ async function(args) {
   });
 
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: '评论失败，可能帖子已关闭评论'};
-  var d = await resp.json();
+  const d = await resp.json();
   return {pk: args.pk, status: d.status, comment_id: d.pk || d.id || null, text: args.text};
 }

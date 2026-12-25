@@ -12,24 +12,24 @@
 */
 
 async function(args) {
-  var count = Math.min(parseInt(args.count) || 20, 50);
-  var trace = Date.now().toString();
+  const count = Math.min(parseInt(args.count) || 20, 50);
+  const trace = Date.now().toString();
 
   // column=350 is the main finance news feed
-  var url = 'https://np-listapi.eastmoney.com/comm/web/getNewsByColumns?client=web&biz=web_news_col&column=350&pageSize=' + count + '&page=1&req_trace=' + trace;
+  const url = 'https://np-listapi.eastmoney.com/comm/web/getNewsByColumns?client=web&biz=web_news_col&column=350&pageSize=' + count + '&page=1&req_trace=' + trace;
 
-  var resp = await fetch(url);
+  const resp = await fetch(url);
   if (!resp.ok) return {error: '新闻获取失败: HTTP ' + resp.status};
 
-  var data = await resp.json();
+  const data = await resp.json();
   if (data.code !== '1' && data.code !== 1) {
     return {error: '接口返回错误: ' + (data.message || JSON.stringify(data))};
   }
 
-  var list = (data.data && data.data.list) || [];
+  const list = (data.data && data.data.list) || [];
   if (list.length === 0) return {error: '暂无新闻数据'};
 
-  var news = list.map(function(item, i) {
+  const news = list.map(function(item, i) {
     return {
       rank: i + 1,
       title: item.title,

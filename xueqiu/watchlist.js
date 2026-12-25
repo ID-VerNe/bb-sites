@@ -12,13 +12,13 @@
 */
 
 async function(args) {
-  var category = parseInt(args.category) || 1;
-  var resp = await fetch('https://stock.xueqiu.com/v5/stock/portfolio/stock/list.json?size=100&category=' + category + '&pid=-1', {credentials: 'include'});
+  const category = parseInt(args.category) || 1;
+  const resp = await fetch('https://stock.xueqiu.com/v5/stock/portfolio/stock/list.json?size=100&category=' + category + '&pid=-1', {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
-  var d = await resp.json();
+  const d = await resp.json();
   if (!d.data || !d.data.stocks) return {error: '获取失败，可能未登录', raw: d};
 
-  var items = d.data.stocks.map(function(s) {
+  const items = d.data.stocks.map(function(s) {
     return {
       symbol: s.symbol,
       name: s.name,
@@ -30,6 +30,6 @@ async function(args) {
     };
   });
 
-  var labels = {1: '自选股', 2: '持仓', 3: '关注'};
+  const labels = {1: '自选股', 2: '持仓', 3: '关注'};
   return {category: labels[category] || category, count: items.length, items: items};
 }

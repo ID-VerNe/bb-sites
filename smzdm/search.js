@@ -20,9 +20,9 @@ async function(args) {
   const q = encodeURIComponent(keyword);
 
   // Use youhui channel for deal items with prices; fall back to home channel
-  var html = '';
-  var channel = 'youhui';
-  var resp = await fetch('/ajax/?c=youhui&s=' + q + '&p=1&v=b', {
+  let html = '';
+  let channel = 'youhui';
+  let resp = await fetch('/ajax/?c=youhui&s=' + q + '&p=1&v=b', {
     credentials: 'include',
     headers: {'X-Requested-With': 'XMLHttpRequest'}
   });
@@ -47,41 +47,41 @@ async function(args) {
     return {error: 'Anti-bot protection triggered', hint: 'Open search.smzdm.com in bb-browser first to pass verification'};
   }
 
-  var parser = new DOMParser();
-  var doc = parser.parseFromString(html, 'text/html');
-  var items = doc.querySelectorAll('li.feed-row-wide');
-  var results = [];
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, 'text/html');
+  const items = doc.querySelectorAll('li.feed-row-wide');
+  const results = [];
 
   items.forEach(function(li, i) {
     if (results.length >= maxCount) return;
 
     // Title: h5.feed-block-title for deals, h5.feed-shaiwu-title or h5.feed-zhuanzai-title for articles
-    var titleEl = li.querySelector('h5.feed-block-title > a')
+    const titleEl = li.querySelector('h5.feed-block-title > a')
                || li.querySelector('h5.feed-shaiwu-title > a')
                || li.querySelector('h5.feed-zhuanzai-title > a')
                || li.querySelector('h5 > a');
     if (!titleEl) return;
 
-    var title = (titleEl.getAttribute('title') || titleEl.textContent || '').trim();
-    var url = titleEl.getAttribute('href') || '';
+    const title = (titleEl.getAttribute('title') || titleEl.textContent || '').trim();
+    const url = titleEl.getAttribute('href') || '';
 
     // Price: div.z-highlight
-    var priceEl = li.querySelector('.z-highlight');
-    var price = priceEl ? priceEl.textContent.trim() : '';
+    const priceEl = li.querySelector('.z-highlight');
+    const price = priceEl ? priceEl.textContent.trim() : '';
 
     // Description: div.feed-block-descripe-top (deals) or div.feed-shaiwu-descripe (articles)
-    var descEl = li.querySelector('.feed-block-descripe-top')
+    const descEl = li.querySelector('.feed-block-descripe-top')
               || li.querySelector('.feed-shaiwu-descripe')
               || li.querySelector('.feed-block-descripe');
-    var description = descEl ? descEl.textContent.trim().substring(0, 300) : '';
+    const description = descEl ? descEl.textContent.trim().substring(0, 300) : '';
 
     // Mall/source: span.feed-block-extras contains date and mall name
-    var mall = '';
-    var footR = li.querySelector('.z-feed-foot-r');
+    let mall = '';
+    const footR = li.querySelector('.z-feed-foot-r');
     if (footR) {
-      var extrasSpan = footR.querySelector('.feed-block-extras');
+      const extrasSpan = footR.querySelector('.feed-block-extras');
       if (extrasSpan) {
-        var mallSpan = extrasSpan.querySelector('span');
+        const mallSpan = extrasSpan.querySelector('span');
         if (mallSpan) {
           mall = mallSpan.textContent.trim();
         }
@@ -90,43 +90,43 @@ async function(args) {
 
     // Also try to extract mall from the go-buy link's onclick data
     if (!mall) {
-      var buyLink = li.querySelector('a.z-btn-red');
+      const buyLink = li.querySelector('a.z-btn-red');
       if (buyLink) {
-        var onclick = buyLink.getAttribute('onclick') || '';
-        var mallMatch = onclick.match(/'mall_name':'([^']+)'/);
+        const onclick = buyLink.getAttribute('onclick') || '';
+        const mallMatch = onclick.match(/'mall_name':'([^']+)'/);
         if (mallMatch) mall = mallMatch[1];
       }
     }
 
     // Tags
-    var tags = [];
+    const tags = [];
     li.querySelectorAll('.feed-block-tags > a').forEach(function(a) {
-      var t = a.textContent.trim();
+      const t = a.textContent.trim();
       if (t && t !== 'javascript:;') tags.push(t);
     });
 
     // Type marker: 好价, 视频, 全网内容, etc.
-    var typeEl = li.querySelector('.search-faxian-mark')
+    const typeEl = li.querySelector('.search-faxian-mark')
               || li.querySelector('.search-shaiwu-mark')
               || li.querySelector('.search-zhuanzai-mark');
-    var type = typeEl ? typeEl.textContent.trim() : '';
+    const type = typeEl ? typeEl.textContent.trim() : '';
 
     // Timestamp from feed-block-extras text
-    var timestamp = '';
-    var extrasEl = li.querySelector('.feed-block-extras');
+    let timestamp = '';
+    const extrasEl = li.querySelector('.feed-block-extras');
     if (extrasEl) {
       // Extract date part (e.g., "03-14 11:13")
-      var extrasText = extrasEl.childNodes[0];
+      const extrasText = extrasEl.childNodes[0];
       if (extrasText && extrasText.nodeType === 3) {
         timestamp = extrasText.textContent.trim();
       }
     }
 
     // Comments count
-    var commentEl = li.querySelector('.feed-btn-comment');
-    var comments = commentEl ? parseInt(commentEl.textContent.trim()) || 0 : 0;
+    const commentEl = li.querySelector('.feed-btn-comment');
+    const comments = commentEl ? parseInt(commentEl.textContent.trim()) || 0 : 0;
 
-    var result = {rank: results.length + 1, title: title, url: url};
+    const result = {rank: results.length + 1, title: title, url: url};
     if (price) result.price = price;
     if (description) result.description = description;
     if (mall) result.mall = mall;

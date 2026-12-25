@@ -105,18 +105,18 @@ async function(args) {
 
     // 评分分布
     doc.querySelectorAll('.ratings-on-weight .item').forEach(function(el) {
-      var star = el.querySelector('span:first-child');
-      var pct = el.querySelector('.rating_per');
+      const star = el.querySelector('span:first-child');
+      const pct = el.querySelector('.rating_per');
       if (star && pct) ratingDist[star.textContent.trim()] = pct.textContent.trim();
     });
 
     // 热门短评
     doc.querySelectorAll('#hot-comments .comment-item').forEach(function(el) {
-      var author = el.querySelector('.comment-info a');
-      var rating = el.querySelector('.comment-info .rating');
-      var content = el.querySelector('.short');
-      var voteCount = el.querySelector('.vote-count');
-      var date = el.querySelector('.comment-time');
+      const author = el.querySelector('.comment-info a');
+      const rating = el.querySelector('.comment-info .rating');
+      const content = el.querySelector('.short');
+      const voteCount = el.querySelector('.vote-count');
+      const date = el.querySelector('.comment-time');
       hotComments.push({
         author: author ? author.textContent.trim() : '',
         rating: rating ? rating.title : '',
@@ -128,9 +128,9 @@ async function(args) {
 
     // 相关推荐
     doc.querySelectorAll('.recommendations-bd dl').forEach(function(dl) {
-      var a = dl.querySelector('dd a');
+      const a = dl.querySelector('dd a');
       if (a) {
-        var recId = a.href?.match(/subject\/(\d+)/)?.[1];
+        const recId = a.href?.match(/subject\/(\d+)/)?.[1];
         recommendations.push({title: a.textContent.trim(), id: recId, url: a.href});
       }
     });
@@ -172,7 +172,7 @@ async function(args) {
     const result = {};
     const lines = text.split('\n').map(function(l) { return l.trim(); }).filter(Boolean);
     lines.forEach(function(line) {
-      var m = line.match(/^(.+?):\s*(.+)$/);
+      const m = line.match(/^(.+?):\s*(.+)$/);
       if (m) result[m[1].trim()] = m[2].trim();
     });
     return result;

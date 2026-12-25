@@ -13,14 +13,14 @@
 */
 
 async function(args) {
-  var count = Math.min(parseInt(args.count) || 20, 50);
-  var type = args.type || '10';
-  var resp = await fetch('https://stock.xueqiu.com/v5/stock/hot_stock/list.json?size=' + count + '&type=' + type, {credentials: 'include'});
+  const count = Math.min(parseInt(args.count) || 20, 50);
+  const type = args.type || '10';
+  const resp = await fetch('https://stock.xueqiu.com/v5/stock/hot_stock/list.json?size=' + count + '&type=' + type, {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
-  var d = await resp.json();
+  const d = await resp.json();
   if (!d.data || !d.data.items) return {error: '获取失败', raw: d};
 
-  var items = d.data.items.map(function(s, i) {
+  const items = d.data.items.map(function(s, i) {
     return {
       rank: i + 1,
       symbol: s.symbol,

@@ -15,25 +15,25 @@
 async function(args) {
   if (!args.thread_id) return {error: 'Missing argument: thread_id', hint: '请提供线程 ID', action: 'bb-browser site instagram/messages'};
 
-  var csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
+  let csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
   if (!csrftoken) return {error: 'Not logged in', hint: '请先在浏览器中登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
   csrftoken = csrftoken.split('=')[1];
 
-  var fbDtsg = null;
+  let fbDtsg = null;
   try { fbDtsg = require('DTSGInitialData').token; } catch(e) {}
   if (!fbDtsg) return {error: 'No fb_dtsg token', hint: '请刷新页面后重试', action: 'bb-browser refresh'};
 
-  var lsd = null;
+  let lsd = null;
   try { lsd = require('LSD').token; } catch(e) {}
   if (!lsd) try { lsd = require('LSDToken').token; } catch(e) {}
 
-  var docId;
+  let docId;
   ['IGDThreadDetailQuery', 'IGDThreadDetailQuery.graphql'].forEach(function(name) {
-    try { var mod = require(name); if (mod && mod.params && mod.params.id && !docId) docId = mod.params.id; } catch(e) {}
+    try { const mod = require(name); if (mod && mod.params && mod.params.id && !docId) docId = mod.params.id; } catch(e) {}
   });
   if (!docId) docId = '28007469415578650';
 
-  var variables = {
+  const variables = {
     thread_fbid: String(args.thread_id),
     min_uq_seq_id: null,
     __relay_internal__pv__IGDEnableOffMsysChatThemesQErelayprovider: false,
@@ -41,7 +41,7 @@ async function(args) {
     __relay_internal__pv__PolarisAIGMAccountLabelEnabledrelayprovider: false
   };
 
-  var body = new URLSearchParams();
+  const body = new URLSearchParams();
   body.append('__d', 'www');
   body.append('__user', '0');
   body.append('__a', '1');
@@ -54,7 +54,7 @@ async function(args) {
   body.append('variables', JSON.stringify(variables));
   body.append('doc_id', docId);
 
-  var headers = {
+  const headers = {
     'Content-Type': 'application/x-www-form-urlencoded',
     'X-CSRFToken': csrftoken,
     'X-IG-App-ID': '936619743392459',
@@ -63,32 +63,32 @@ async function(args) {
   };
   if (lsd) headers['X-FB-LSD'] = lsd;
 
-  var resp = await fetch('/api/graphql', {
+  const resp = await fetch('/api/graphql', {
     method: 'POST', credentials: 'include', headers: headers, body: body.toString()
   });
 
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: '请求失败'};
 
-  var d = await resp.json();
-  var thread = d.data && d.data.get_slide_thread_nullable;
+  const d = await resp.json();
+  const thread = d.data && d.data.get_slide_thread_nullable;
   if (!thread) return {error: 'Thread not found', hint: '对话不存在'};
 
-  var t = thread.as_ig_direct_thread || thread;
+  const t = thread.as_ig_direct_thread || thread;
 
-  var users = (t.users || []).map(function(u) {
+  const users = (t.users || []).map(function(u) {
     return { pk: u.id, username: u.username, full_name: u.full_name, fbid: u.interop_messaging_user_fbid || null };
   });
 
-  var senderMap = {};
+  const senderMap = {};
   users.forEach(function(u) { if (u.fbid) senderMap[u.fbid] = u.username; });
   if (t.viewer && t.viewer.interop_messaging_user_fbid) {
     senderMap[t.viewer.interop_messaging_user_fbid] = t.viewer.username || '(me)';
   }
 
-  var msgEdges = (t.slide_messages && t.slide_messages.edges) || [];
-  var messages = msgEdges.map(function(e) {
-    var m = e.node || {};
-    var msg = {
+  const msgEdges = (t.slide_messages && t.slide_messages.edges) || [];
+  const messages = msgEdges.map(function(e) {
+    const m = e.node || {};
+    const msg = {
       id: m.message_id || m.id,
       text: m.text_body || null,
       sender_fbid: m.sender_fbid,
@@ -98,8 +98,8 @@ async function(args) {
     };
 
     // Parse media attachments (images, videos, etc.)
-    var content = m.content || {};
-    var attachments = content.attachments || [];
+    const content = m.content || {};
+    const attachments = content.attachments || [];
     if (attachments.length > 0) {
       msg.attachments = attachments.map(function(a) {
         return {

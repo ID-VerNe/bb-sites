@@ -15,49 +15,49 @@ async function(args) {
   if (!args.eid) return {error: 'Missing argument: eid'};
 
   // 先从任意小宇宙页面拿 buildId
-  var indexResp = await fetch('https://www.xiaoyuzhoufm.com/', {credentials: 'include'});
+  const indexResp = await fetch('https://www.xiaoyuzhoufm.com/', {credentials: 'include'});
   if (!indexResp.ok) return {error: 'Cannot fetch index: HTTP ' + indexResp.status};
-  var indexHtml = await indexResp.text();
-  var buildMatch = indexHtml.match(/"buildId":"([^"]+)"/);
+  const indexHtml = await indexResp.text();
+  const buildMatch = indexHtml.match(/"buildId":"([^"]+)"/);
   if (!buildMatch) return {error: 'Cannot find buildId'};
-  var buildId = buildMatch[1];
+  const buildId = buildMatch[1];
 
   // 调 _next/data API
-  var apiUrl = 'https://www.xiaoyuzhoufm.com/_next/data/' + buildId + '/episode/' + args.eid + '.json?id=' + args.eid;
-  var resp = await fetch(apiUrl, {credentials: 'include'});
+  const apiUrl = 'https://www.xiaoyuzhoufm.com/_next/data/' + buildId + '/episode/' + args.eid + '.json?id=' + args.eid;
+  const resp = await fetch(apiUrl, {credentials: 'include'});
   if (!resp.ok) return {error: 'API HTTP ' + resp.status};
-  var data = await resp.json();
-  var ep = data.pageProps && data.pageProps.episode;
+  const data = await resp.json();
+  const ep = data.pageProps && data.pageProps.episode;
   if (!ep) return {error: 'No episode data'};
 
   // 解析 shownotes HTML
-  var shownotes = '';
-  var links = [];
-  var guests = [];
+  let shownotes = '';
+  const links = [];
+  let guests = [];
   if (ep.shownotes) {
-    var doc = new DOMParser().parseFromString(ep.shownotes, 'text/html');
+    const doc = new DOMParser().parseFromString(ep.shownotes, 'text/html');
     shownotes = doc.body.textContent.trim();
 
     // 提取所有链接
-    var anchors = doc.querySelectorAll('a[href], a[data-url]');
-    for (var i = 0; i < anchors.length; i++) {
-      var href = anchors[i].getAttribute('href') || anchors[i].getAttribute('data-url') || '';
-      var text = anchors[i].textContent.trim();
+    const anchors = doc.querySelectorAll('a[href], a[data-url]');
+    for (let i = 0; i < anchors.length; i++) {
+      const href = anchors[i].getAttribute('href') || anchors[i].getAttribute('data-url') || '';
+      const text = anchors[i].textContent.trim();
       if (href && href.indexOf('http') === 0) {
         links.push({text: text, url: href});
       }
     }
 
     // 尝试提取嘉宾（常见格式："本期嘉宾：" 后面的内容）
-    var guestMatch = shownotes.match(/嘉宾[：:]\s*([\s\S]*?)(?:本期|Shownotes|时间线|$)/i);
+    const guestMatch = shownotes.match(/嘉宾[：:]\s*([\s\S]*?)(?:本期|Shownotes|时间线|$)/i);
     if (guestMatch) {
-      var guestLines = guestMatch[1].split('\n').filter(function(l) { return l.trim().length > 2; });
+      const guestLines = guestMatch[1].split('\n').filter(function(l) { return l.trim().length > 2; });
       guests = guestLines.slice(0, 5).map(function(l) { return l.trim(); });
     }
   }
 
   // 播客信息
-  var podcastInfo = ep.podcast || {};
+  const podcastInfo = ep.podcast || {};
 
   return {
     eid: args.eid,

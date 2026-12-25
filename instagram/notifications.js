@@ -11,11 +11,11 @@
 */
 
 async function(args) {
-  var csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
+  let csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
   if (!csrftoken) return {error: 'Not logged in', hint: '请先在浏览器中登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
   csrftoken = csrftoken.split('=')[1];
 
-  var resp = await fetch('/api/v1/news/inbox/', {
+  const resp = await fetch('/api/v1/news/inbox/', {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -29,12 +29,12 @@ async function(args) {
 
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: '请求失败'};
 
-  var d = await resp.json();
-  var newStories = d.new_stories || [];
-  var oldStories = d.old_stories || [];
+  const d = await resp.json();
+  const newStories = d.new_stories || [];
+  const oldStories = d.old_stories || [];
 
   function mapStory(s) {
-    var a = s.args || {};
+    const a = s.args || {};
     return {
       type: s.story_type,
       text: a.text || null,

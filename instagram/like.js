@@ -15,10 +15,10 @@
 async function(args) {
   if (!args.pk) return {error: 'Missing argument: pk', hint: '请提供帖子 pk ID'};
 
-  var csrfMatch = document.cookie.match(/csrftoken=([^;]+)/);
+  const csrfMatch = document.cookie.match(/csrftoken=([^;]+)/);
   if (!csrfMatch) return {error: 'Not logged in', hint: '请先登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
 
-  var resp = await fetch('/api/v1/web/likes/' + args.pk + '/like/', {
+  const resp = await fetch('/api/v1/web/likes/' + args.pk + '/like/', {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -31,6 +31,6 @@ async function(args) {
   });
 
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: '点赞失败'};
-  var d = await resp.json();
+  const d = await resp.json();
   return {pk: args.pk, status: d.status};
 }

@@ -15,11 +15,11 @@
 async function(args) {
   if (!args.pk) return {error: 'Missing argument: pk', hint: '请提供帖子 pk ID'};
 
-  var csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
+  let csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
   if (!csrftoken) return {error: 'Not logged in', hint: '请先在浏览器中登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
   csrftoken = csrftoken.split('=')[1];
 
-  var resp = await fetch('/api/v1/media/' + args.pk + '/comments/?can_support_threading=true&permalink_enabled=false', {
+  const resp = await fetch('/api/v1/media/' + args.pk + '/comments/?can_support_threading=true&permalink_enabled=false', {
     credentials: 'include',
     headers: {
       'X-CSRFToken': csrftoken,
@@ -30,9 +30,9 @@ async function(args) {
 
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: '帖子不存在或评论已关闭'};
 
-  var d = await resp.json();
-  var comments = (d.comments || []).map(function(c) {
-    var userInfo = c.user || {};
+  const d = await resp.json();
+  const comments = (d.comments || []).map(function(c) {
+    const userInfo = c.user || {};
     return {
       id: c.pk,
       content: c.text || '',

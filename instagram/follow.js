@@ -15,10 +15,10 @@
 async function(args) {
   if (!args.user_id) return {error: 'Missing argument: user_id', hint: '请提供用户 pk ID'};
 
-  var csrfMatch = document.cookie.match(/csrftoken=([^;]+)/);
+  const csrfMatch = document.cookie.match(/csrftoken=([^;]+)/);
   if (!csrfMatch) return {error: 'Not logged in', hint: '请先登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
 
-  var resp = await fetch('/api/v1/friendships/create/' + args.user_id + '/', {
+  const resp = await fetch('/api/v1/friendships/create/' + args.user_id + '/', {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -31,6 +31,6 @@ async function(args) {
   });
 
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: '关注失败'};
-  var d = await resp.json();
+  const d = await resp.json();
   return {user_id: args.user_id, status: d.status, friendship_status: d.friendship_status || null, result: d.result || null};
 }

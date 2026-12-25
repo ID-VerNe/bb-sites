@@ -47,10 +47,10 @@ async function(args) {
   });
 
   // Also fetch available tags for reference
-  var tagsResp = await fetch('https://movie.douban.com/j/search_tags?type=' + type + '&source=index', {credentials: 'include'});
-  var availableTags = [];
+  const tagsResp = await fetch('https://movie.douban.com/j/search_tags?type=' + type + '&source=index', {credentials: 'include'});
+  let availableTags = [];
   if (tagsResp.ok) {
-    var tagsData = await tagsResp.json();
+    const tagsData = await tagsResp.json();
     availableTags = tagsData.tags || [];
   }
 

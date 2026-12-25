@@ -14,15 +14,15 @@
 
 async function(args) {
   if (!args.query) return {error: 'Missing argument: query'};
-  var count = Math.min(parseInt(args.count) || 10, 20);
+  const count = Math.min(parseInt(args.count) || 10, 20);
   // /stock/search.json redirects to /query/v1/search/stock.json; the redirect
   // fails in page XHR/fetch, so call the canonical endpoint directly.
-  var path = '/query/v1/search/stock.json?code=' + encodeURIComponent(args.query) + '&size=' + count;
-  var res = await xueqiuJson(path);
+  const path = '/query/v1/search/stock.json?code=' + encodeURIComponent(args.query) + '&size=' + count;
+  const res = await xueqiuJson(path);
   if (!res.ok) return {error: res.error, url: res.url, status: res.status, hint: 'Not logged in or request blocked?'};
-  var d = res.data;
-  var stocks = (d.stocks || []).map(function(s) {
-    var symbol = '';
+  const d = res.data;
+  const stocks = (d.stocks || []).map(function(s) {
+    let symbol = '';
     if (s.exchange === 'SH' || s.exchange === 'SZ' || s.exchange === 'BJ') {
       symbol = s.code.startsWith(s.exchange) ? s.code : s.exchange + s.code;
     } else {

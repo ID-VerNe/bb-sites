@@ -15,11 +15,11 @@
 async function(args) {
   if (!args.pk) return {error: 'Missing argument: pk', hint: '请提供帖子 pk ID'};
 
-  var csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
+  let csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
   if (!csrftoken) return {error: 'Not logged in', hint: '请先在浏览器中登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
   csrftoken = csrftoken.split('=')[1];
 
-  var resp = await fetch('/api/v1/media/' + args.pk + '/info/', {
+  const resp = await fetch('/api/v1/media/' + args.pk + '/info/', {
     credentials: 'include',
     headers: {
       'X-CSRFToken': csrftoken,
@@ -30,22 +30,22 @@ async function(args) {
 
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: '帖子不存在或已被删除'};
 
-  var d = await resp.json();
-  var items = d.items || [];
+  const d = await resp.json();
+  const items = d.items || [];
   if (items.length === 0) return {error: 'Post not found', hint: '帖子不存在'};
 
-  var item = items[0];
-  var user = item.user || {};
-  var caption = item.caption || {};
+  const item = items[0];
+  const user = item.user || {};
+  const caption = item.caption || {};
 
-  var images = [];
+  let images = [];
   if (item.carousel_media) {
     images = item.carousel_media.map(function(m) {
-      var candidates = (m.image_versions2 || {}).candidates || [];
+      const candidates = (m.image_versions2 || {}).candidates || [];
       return candidates.length > 0 ? candidates[0].url : null;
     }).filter(Boolean);
   } else {
-    var candidates = (item.image_versions2 || {}).candidates || [];
+    const candidates = (item.image_versions2 || {}).candidates || [];
     if (candidates.length > 0) images.push(candidates[0].url);
   }
 

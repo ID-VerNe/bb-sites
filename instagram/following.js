@@ -16,11 +16,11 @@
 async function(args) {
   if (!args.user_id) return {error: 'Missing argument: user_id', hint: '请提供用户 pk ID'};
 
-  var csrfMatch = document.cookie.match(/csrftoken=([^;]+)/);
+  const csrfMatch = document.cookie.match(/csrftoken=([^;]+)/);
   if (!csrfMatch) return {error: 'Not logged in', hint: '请先登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
 
-  var count = parseInt(args.count) || 20;
-  var resp = await fetch('/api/v1/friendships/' + args.user_id + '/following/?count=' + count, {
+  const count = parseInt(args.count) || 20;
+  const resp = await fetch('/api/v1/friendships/' + args.user_id + '/following/?count=' + count, {
     credentials: 'include',
     headers: {
       'X-CSRFToken': csrfMatch[1],
@@ -31,8 +31,8 @@ async function(args) {
 
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: '用户不存在或为私密账号'};
 
-  var d = await resp.json();
-  var users = (d.users || []).map(function(u) {
+  const d = await resp.json();
+  const users = (d.users || []).map(function(u) {
     return {pk: u.pk, username: u.username, full_name: u.full_name, is_verified: u.is_verified || false, is_private: u.is_private || false, profile_pic_url: u.profile_pic_url || null};
   });
 

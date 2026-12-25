@@ -18,17 +18,17 @@ async function(args) {
   // searchapi.eastmoney.com does not send Access-Control-Allow-Origin, so a
   // page-context fetch from quote.eastmoney.com is blocked by CORS. The endpoint
   // supports JSONP (&cb=...), so load it through a temporary <script> tag instead.
-  var q = encodeURIComponent(args.query);
-  var searchUrl = 'https://searchapi.eastmoney.com/api/suggest/get?input=' + q + '&type=14&count=5';
+  const q = encodeURIComponent(args.query);
+  const searchUrl = 'https://searchapi.eastmoney.com/api/suggest/get?input=' + q + '&type=14&count=5';
 
   function jsonpRequest(url, timeoutMs) {
     return new Promise(function(resolve, reject) {
-      var cbName = 'bbJsonp_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
-      var requestUrl = url + (url.indexOf('?') === -1 ? '?' : '&') + 'cb=' + cbName;
-      var script = null;
-      var timer = null;
-      var settled = false;
-      var win = typeof window !== 'undefined' ? window : globalThis;
+      const cbName = 'bbJsonp_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+      const requestUrl = url + (url.indexOf('?') === -1 ? '?' : '&') + 'cb=' + cbName;
+      let script = null;
+      let timer = null;
+      let settled = false;
+      const win = typeof window !== 'undefined' ? window : globalThis;
 
       function cleanup() {
         if (timer) { clearTimeout(timer); timer = null; }
@@ -67,7 +67,7 @@ async function(args) {
     });
   }
 
-  var searchData;
+  let searchData;
   try {
     searchData = await jsonpRequest(searchUrl, 10000);
   } catch (e) {
@@ -77,12 +77,12 @@ async function(args) {
     return {error: '搜索失败: JSONP 返回数据格式异常 (url: ' + searchUrl + ')'};
   }
 
-  var results = (searchData.QuotationCodeTable && searchData.QuotationCodeTable.Data) || [];
+  const results = (searchData.QuotationCodeTable && searchData.QuotationCodeTable.Data) || [];
   if (results.length === 0) return {error: '未找到股票: ' + args.query + ' (url: ' + searchUrl + ')'};
 
   // Use the first match
-  var match = results[0];
-  var secid = match.QuoteID; // e.g. "1.600519"
+  const match = results[0];
+  let secid = match.QuoteID; // e.g. "1.600519"
   if (!secid) {
     // Fallback: construct from MktNum and Code
     secid = match.MktNum + '.' + match.Code;
@@ -92,12 +92,12 @@ async function(args) {
   // f43=最新价 f44=最高 f45=最低 f46=开盘 f47=成交量(手) f48=成交额
   // f57=代码 f58=名称 f60=昨收 f170=涨跌幅(bp) f169=涨跌额 f171=振幅
   // f116=总市值 f117=流通市值 f162=市盈率(动) f167=市净率
-  var fields = 'f43,f44,f45,f46,f47,f48,f57,f58,f60,f169,f170,f171,f116,f117,f162,f167';
-  var quoteUrl = 'https://push2.eastmoney.com/api/qt/stock/get?secid=' + secid + '&fields=' + fields;
+  const fields = 'f43,f44,f45,f46,f47,f48,f57,f58,f60,f169,f170,f171,f116,f117,f162,f167';
+  const quoteUrl = 'https://push2.eastmoney.com/api/qt/stock/get?secid=' + secid + '&fields=' + fields;
 
-  var quoteData = null;
+  let quoteData = null;
   try {
-    var quoteResp = await fetch(quoteUrl);
+    const quoteResp = await fetch(quoteUrl);
     if (!quoteResp.ok) {
       return {error: '行情获取失败: HTTP ' + quoteResp.status + ' (url: ' + quoteUrl + ')'};
     }
@@ -118,29 +118,29 @@ async function(args) {
     }
   }
 
-  var d = quoteData && quoteData.data;
+  const d = quoteData && quoteData.data;
   if (!d) return {error: '无行情数据 (url: ' + quoteUrl + ')', secid: secid};
 
   // Prices are in cents (分), convert to yuan
-  var divisor = 100;
-  var price = d.f43 != null ? (d.f43 / divisor).toFixed(2) : null;
-  var high = d.f44 != null ? (d.f44 / divisor).toFixed(2) : null;
-  var low = d.f45 != null ? (d.f45 / divisor).toFixed(2) : null;
-  var open = d.f46 != null ? (d.f46 / divisor).toFixed(2) : null;
-  var prevClose = d.f60 != null ? (d.f60 / divisor).toFixed(2) : null;
-  var change = d.f169 != null ? (d.f169 / divisor).toFixed(2) : null;
-  var changePercent = d.f170 != null ? (d.f170 / 100).toFixed(2) + '%' : null;
-  var amplitude = d.f171 != null ? (d.f171 / 100).toFixed(2) + '%' : null;
+  const divisor = 100;
+  const price = d.f43 != null ? (d.f43 / divisor).toFixed(2) : null;
+  const high = d.f44 != null ? (d.f44 / divisor).toFixed(2) : null;
+  const low = d.f45 != null ? (d.f45 / divisor).toFixed(2) : null;
+  const open = d.f46 != null ? (d.f46 / divisor).toFixed(2) : null;
+  const prevClose = d.f60 != null ? (d.f60 / divisor).toFixed(2) : null;
+  const change = d.f169 != null ? (d.f169 / divisor).toFixed(2) : null;
+  const changePercent = d.f170 != null ? (d.f170 / 100).toFixed(2) + '%' : null;
+  const amplitude = d.f171 != null ? (d.f171 / 100).toFixed(2) + '%' : null;
 
   // Volume in lots (手), amount in yuan
-  var volume = d.f47 != null ? d.f47 : null;
-  var amount = d.f48 != null ? d.f48 : null;
+  const volume = d.f47 != null ? d.f47 : null;
+  const amount = d.f48 != null ? d.f48 : null;
 
   // Market cap in yuan
-  var marketCap = d.f116 != null ? d.f116 : null;
-  var floatMarketCap = d.f117 != null ? d.f117 : null;
-  var pe = d.f162 != null ? (d.f162 / 100).toFixed(2) : null;
-  var pb = d.f167 != null ? (d.f167 / 100).toFixed(2) : null;
+  const marketCap = d.f116 != null ? d.f116 : null;
+  const floatMarketCap = d.f117 != null ? d.f117 : null;
+  const pe = d.f162 != null ? (d.f162 / 100).toFixed(2) : null;
+  const pb = d.f167 != null ? (d.f167 / 100).toFixed(2) : null;
 
   // Format large numbers
   function fmtAmount(v) {

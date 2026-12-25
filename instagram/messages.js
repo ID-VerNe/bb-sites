@@ -11,29 +11,29 @@
 */
 
 async function(args) {
-  var csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
+  let csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
   if (!csrftoken) return {error: 'Not logged in', hint: '请先在浏览器中登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
   csrftoken = csrftoken.split('=')[1];
 
-  var fbDtsg = null;
+  let fbDtsg = null;
   try { fbDtsg = require('DTSGInitialData').token; } catch(e) {}
   if (!fbDtsg) return {error: 'No fb_dtsg token', hint: '请刷新页面后重试', action: 'bb-browser refresh'};
 
-  var lsd = null;
+  let lsd = null;
   try { lsd = require('LSD').token; } catch(e) {}
   if (!lsd) try { lsd = require('LSDToken').token; } catch(e) {}
 
-  var docId;
+  let docId;
   ['PolarisDirectInboxMobileQuery', 'PolarisDirectInboxQuery'].forEach(function(name) {
     ['', '.graphql'].forEach(function(suffix) {
-      try { var mod = require(name + suffix); if (mod && mod.params && mod.params.id && !docId) docId = mod.params.id; } catch(e) {}
+      try { const mod = require(name + suffix); if (mod && mod.params && mod.params.id && !docId) docId = mod.params.id; } catch(e) {}
     });
   });
   if (!docId) return {error: 'Query module not loaded', hint: '请先打开 DM 页面', action: 'bb-browser open https://www.instagram.com/direct/inbox/'};
 
-  var deviceId = localStorage.getItem('chatd-deviceid') || crypto.randomUUID();
+  const deviceId = localStorage.getItem('chatd-deviceid') || crypto.randomUUID();
 
-  var variables = {
+  const variables = {
     device_id_for_iris_subscription: deviceId,
     __relay_internal__pv__IGDIsProfessionalAccountGKrelayprovider: false,
     __relay_internal__pv__IGDPinnedThreadsRenderEnabledGKrelayprovider: true,
@@ -42,7 +42,7 @@ async function(args) {
     __relay_internal__pv__IGDThreadListActionsEnabledGKrelayprovider: true
   };
 
-  var body = new URLSearchParams();
+  const body = new URLSearchParams();
   body.append('__d', 'www');
   body.append('__user', '0');
   body.append('__a', '1');
@@ -55,7 +55,7 @@ async function(args) {
   body.append('variables', JSON.stringify(variables));
   body.append('doc_id', docId);
 
-  var headers = {
+  const headers = {
     'Content-Type': 'application/x-www-form-urlencoded',
     'X-CSRFToken': csrftoken,
     'X-IG-App-ID': '936619743392459',
@@ -63,29 +63,29 @@ async function(args) {
   };
   if (lsd) headers['X-FB-LSD'] = lsd;
 
-  var resp = await fetch('/api/graphql', {
+  const resp = await fetch('/api/graphql', {
     method: 'POST', credentials: 'include', headers: headers, body: body.toString()
   });
 
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: '请求失败'};
 
-  var d = await resp.json();
-  var inbox = d.data && d.data.get_slide_mailbox_for_iris_subscription;
+  const d = await resp.json();
+  const inbox = d.data && d.data.get_slide_mailbox_for_iris_subscription;
   if (!inbox || !inbox.threads_by_folder) return {error: 'Inbox empty or not available', hint: '没有 DM 消息或需要先打开 DM 页面'};
 
-  var edges = inbox.threads_by_folder.edges || [];
-  var threads = edges.map(function(e) {
-    var wrapper = e.node || {};
-    var t = wrapper.as_ig_direct_thread || wrapper;
+  const edges = inbox.threads_by_folder.edges || [];
+  const threads = edges.map(function(e) {
+    const wrapper = e.node || {};
+    const t = wrapper.as_ig_direct_thread || wrapper;
 
-    var users = (t.users || []).map(function(u) {
+    const users = (t.users || []).map(function(u) {
       return { pk: u.id, username: u.username, full_name: u.full_name };
     });
 
-    var lastMsg = null;
-    var msgEdges = (t.slide_messages && t.slide_messages.edges) || [];
+    let lastMsg = null;
+    const msgEdges = (t.slide_messages && t.slide_messages.edges) || [];
     if (msgEdges.length > 0) {
-      var m = msgEdges[0].node || {};
+      const m = msgEdges[0].node || {};
       lastMsg = { text: m.text_body || null, sender: m.sender && m.sender.name, timestamp_ms: m.timestamp_ms, content_type: m.content_type };
     }
 

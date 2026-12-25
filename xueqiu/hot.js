@@ -12,19 +12,19 @@
 */
 
 async function(args) {
-  var count = Math.min(parseInt(args.count) || 20, 50);
-  var path = '/statuses/hot/listV3.json?source=hot&page=1';
-  var res = await xueqiuJson(path);
+  const count = Math.min(parseInt(args.count) || 20, 50);
+  const path = '/statuses/hot/listV3.json?source=hot&page=1';
+  const res = await xueqiuJson(path);
   if (!res.ok) return {error: res.error, url: res.url, status: res.status, hint: 'Not logged in or request blocked?'};
-  var d = res.data;
-  var list = (d.list || []).slice(0, count);
+  const d = res.data;
+  const list = (d.list || []).slice(0, count);
 
-  var strip = function(html) {
+  const strip = function(html) {
     return (html || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
   };
 
-  var items = list.map(function(item, i) {
-    var user = item.user || {};
+  const items = list.map(function(item, i) {
+    const user = item.user || {};
     return {
       rank: i + 1,
       id: item.id,
