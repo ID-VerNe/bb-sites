@@ -30,26 +30,3 @@ function findGraphQLQueryId(operationName, fallbackQueryId) {
   } catch {}
   return fallbackQueryId;
 }
-
-async function findTransactionIdGenerator() {
-  try {
-    const req = _twitterGetWebpackRequire();
-    for (const id of Object.keys(req.m)) {
-      try {
-        const src = req.m[id].toString();
-        if (!src.includes('x-client-transaction-id') || !src.includes('rweb_client_transaction_id_enabled')) continue;
-        const mod = req(id);
-        for (const fn of Object.values(mod)) {
-          if (typeof fn !== 'function') continue;
-          try {
-            const sample = await fn('x.com', '/i/api/graphql/test/Op', 'GET');
-            if (typeof sample !== 'string' || sample.length < 40) continue;
-            try { if (atob(sample).startsWith('e:')) continue; } catch {}
-            return fn;
-          } catch {}
-        }
-      } catch {}
-    }
-  } catch {}
-  return null;
-}
