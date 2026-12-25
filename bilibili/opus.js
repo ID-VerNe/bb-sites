@@ -53,39 +53,11 @@ async function(args) {
     }));
   }
 
-  // Article type - also fetch full article body
-  if (item.type === 'DYNAMIC_TYPE_ARTICLE' && dynamic?.major?.article) {
+  // Article type - prepare metadata and fetch full article body concurrently with replies
+  const isArticle = item.type === 'DYNAMIC_TYPE_ARTICLE' && dynamic?.major?.article;
+  if (isArticle) {
     const art = dynamic.major.article;
     result.article = {id: art.id, title: art.title, covers: art.covers, url: 'https://www.bilibili.com/read/cv' + art.id};
-    try {
-      const artResp = await fetch('https://api.bilibili.com/x/article/view?id=' + art.id, {credentials: 'include'});
-      const artData = await artResp.json();
-      if (artData.code === 0 && artData.data) {
-        const raw = artData.data.content || artData.data.readInfo?.content || '';
-        // Strip HTML tags, keep text and image alts
-        result.article.content = raw
-          .replace(/<img[^>]*alt="([^"]*)"[^>]*>/gi, '[$1]')
-          .replace(/<img[^>]*data-src="([^"]*)"[^>]*>/gi, '[图片: $1]')
-          .replace(/<img[^>]*src="([^"]*)"[^>]*>/gi, '[图片: $1]')
-          .replace(/<br\s*\/?>/gi, '\n')
-          .replace(/<\/p>/gi, '\n')
-          .replace(/<\/h[1-6]>/gi, '\n')
-          .replace(/<[^>]+>/g, '')
-          .replace(/&nbsp;/g, ' ')
-          .replace(/&amp;/g, '&')
-          .replace(/&lt;/g, '<')
-          .replace(/&gt;/g, '>')
-          .replace(/&quot;/g, '"')
-          .replace(/\n{3,}/g, '\n\n')
-          .trim();
-        result.article.stats = {
-          view: artData.data.stats?.view,
-          like: artData.data.stats?.like,
-          favorite: artData.data.stats?.favorite,
-          share: artData.data.stats?.share
-        };
-      }
-    } catch(e) {}
   }
 
   // Opus rich text
@@ -106,21 +78,54 @@ async function(args) {
     }
   }
 
-  // Replies preview
-  try {
-    const oid = item.basic?.comment_id_str || id;
-    const commentType = item.basic?.comment_type || 17;
-    const rResp = await fetch('https://api.bilibili.com/x/v2/reply?oid=' + oid + '&type=' + commentType + '&pn=1&ps=5&sort=1', {credentials: 'include'});
-    const rData = await rResp.json();
-    if (rData.code === 0 && rData.data?.replies) {
-      result.top_replies = rData.data.replies.slice(0, 5).map(r => ({
-        user: r.member?.uname,
-        content: r.content?.message,
-        like: r.like,
-        time: r.ctime ? new Date(r.ctime * 1000).toISOString() : null
-      }));
-    }
-  } catch(e) {}
+  // Fetch article body (if article) and replies preview concurrently
+  const oid = item.basic?.comment_id_str || id;
+  const commentType = item.basic?.comment_type || 17;
+  const [artData, rData] = await Promise.all([
+    isArticle
+      ? fetch('https://api.bilibili.com/x/article/view?id=' + dynamic.major.article.id, {credentials: 'include'})
+          .then(r => r.json())
+          .catch(() => null)
+      : Promise.resolve(null),
+    fetch('https://api.bilibili.com/x/v2/reply?oid=' + oid + '&type=' + commentType + '&pn=1&ps=5&sort=1', {credentials: 'include'})
+      .then(r => r.json())
+      .catch(() => null)
+  ]);
+
+  if (isArticle && artData && artData.code === 0 && artData.data) {
+    const raw = artData.data.content || artData.data.readInfo?.content || '';
+    // Strip HTML tags, keep text and image alts
+    result.article.content = raw
+      .replace(/<img[^>]*alt="([^"]*)"[^>]*>/gi, '[$1]')
+      .replace(/<img[^>]*data-src="([^"]*)"[^>]*>/gi, '[图片: $1]')
+      .replace(/<img[^>]*src="([^"]*)"[^>]*>/gi, '[图片: $1]')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/p>/gi, '\n')
+      .replace(/<\/h[1-6]>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    result.article.stats = {
+      view: artData.data.stats?.view,
+      like: artData.data.stats?.like,
+      favorite: artData.data.stats?.favorite,
+      share: artData.data.stats?.share
+    };
+  }
+
+  if (rData && rData.code === 0 && rData.data?.replies) {
+    result.top_replies = rData.data.replies.slice(0, 5).map(r => ({
+      user: r.member?.uname,
+      content: r.content?.message,
+      like: r.like,
+      time: r.ctime ? new Date(r.ctime * 1000).toISOString() : null
+    }));
+  }
 
   return result;
 }

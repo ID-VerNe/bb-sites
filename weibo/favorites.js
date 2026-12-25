@@ -64,9 +64,9 @@ async function(args) {
   }
 
   const allPosts = [];
-  let page = startPage;
   const PAGE_SIZE = 16;
   const SAFETY_MAX = 1000;
+  const BATCH_SIZE = 4;
   let maxPages;
   if (fetchAll) {
     maxPages = (typeof total === 'number' && total > 0)
@@ -76,21 +76,35 @@ async function(args) {
     maxPages = 1;
   }
 
-  for (let i = 0; i < maxPages; i++) {
-    const resp = await fetch('/ajax/favorites/all_fav?page=' + page, {credentials: 'include'});
+  const fetchPage = async (pageNum) => {
+    const resp = await fetch('/ajax/favorites/all_fav?page=' + pageNum, {credentials: 'include'});
     if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
     const data = await resp.json();
     if (!data.ok) return {error: 'API error: ' + (data.msg || 'unknown'), hint: 'Not logged in?'};
+    return {items: Array.isArray(data.data) ? data.data : []};
+  };
 
-    const items = Array.isArray(data.data) ? data.data : [];
-    if (items.length === 0) break;
-
-    for (const item of items) {
-      allPosts.push(parsePost(item));
+  for (let offset = 0; offset < maxPages; offset += BATCH_SIZE) {
+    const batchCount = Math.min(BATCH_SIZE, maxPages - offset);
+    const batchPages = [];
+    for (let j = 0; j < batchCount; j++) {
+      batchPages.push(startPage + offset + j);
     }
 
-    if (!fetchAll) break;
-    page++;
+    const batchResults = await Promise.all(batchPages.map(fetchPage));
+    let hitEmpty = false;
+    for (const res of batchResults) {
+      if (res.error) return res;
+      if (res.items.length === 0) {
+        hitEmpty = true;
+        break;
+      }
+      for (const item of res.items) {
+        allPosts.push(parsePost(item));
+      }
+    }
+
+    if (hitEmpty || !fetchAll) break;
   }
 
   if (format === 'md') {

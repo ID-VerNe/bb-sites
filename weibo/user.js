@@ -19,8 +19,16 @@ async function(args) {
   const isUid = /^\d+$/.test(args.id);
   const query = isUid ? 'uid=' + args.id : 'screen_name=' + encodeURIComponent(args.id);
 
-  // Fetch basic profile info
-  const resp = await fetch('/ajax/profile/info?' + query, {credentials: 'include'});
+  // Fetch basic profile info (and detail concurrently when uid is already known)
+  let resp, detailResp;
+  if (isUid) {
+    [resp, detailResp] = await Promise.all([
+      fetch('/ajax/profile/info?' + query, {credentials: 'include'}),
+      fetch('/ajax/profile/detail?uid=' + args.id, {credentials: 'include'}).catch(() => null)
+    ]);
+  } else {
+    resp = await fetch('/ajax/profile/info?' + query, {credentials: 'include'});
+  }
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
   const data = await resp.json();
   if (!data.ok) return {error: 'User not found', hint: 'Check uid or screen_name'};
@@ -28,9 +36,11 @@ async function(args) {
   const u = data.data?.user;
   if (!u) return {error: 'User not found', hint: 'Check uid or screen_name'};
 
-  // Fetch detailed profile info
-  const detailResp = await fetch('/ajax/profile/detail?uid=' + u.id, {credentials: 'include'});
-  const detail = detailResp.ok ? await detailResp.json() : null;
+  // Fetch detailed profile info (if not already fetched concurrently)
+  if (!isUid) {
+    detailResp = await fetch('/ajax/profile/detail?uid=' + u.id, {credentials: 'include'});
+  }
+  const detail = detailResp && detailResp.ok ? await detailResp.json().catch(() => null) : null;
   const d = detail?.data || {};
 
   return {
