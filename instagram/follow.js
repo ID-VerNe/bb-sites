@@ -4,7 +4,7 @@
   "description": "关注用户 (follow user)",
   "domain": "www.instagram.com",
   "args": {
-    "user_id": {"required": true, "description": "用户 pk ID"}
+    "user_id": {"required": true, "description": "用户 pk ID", "pattern": "^\\d+$"}
   },
   "capabilities": ["network"],
   "readOnly": false,
@@ -14,11 +14,12 @@
 
 async function(args) {
   if (!args.user_id) return {error: 'Missing argument: user_id', hint: '请提供用户 pk ID'};
+  if (!/^\d+$/.test(String(args.user_id))) return {error: 'Invalid argument: user_id', hint: '用户 pk ID 必须为纯数字'};
 
   var csrfMatch = document.cookie.match(/csrftoken=([^;]+)/);
   if (!csrfMatch) return {error: 'Not logged in', hint: '请先登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
 
-  var resp = await fetch('/api/v1/friendships/create/' + args.user_id + '/', {
+  var resp = await fetch('/api/v1/friendships/create/' + encodeURIComponent(args.user_id) + '/', {
     method: 'POST',
     credentials: 'include',
     headers: {

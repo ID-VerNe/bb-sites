@@ -4,7 +4,7 @@
   "description": "获取 V2EX 主题详情与回复 (Get V2EX topic details and replies: title, content, author, replies)",
   "domain": "www.v2ex.com",
   "args": {
-    "id": {"required": true, "description": "Topic ID"}
+    "id": {"required": true, "description": "Topic ID", "pattern": "^\\d+$"}
   },
   "readOnly": true,
   "example": "bb-browser site v2ex/topic 1024"
@@ -13,9 +13,12 @@
 
 async function(args) {
   if (!args.id) return {error: 'Missing argument: id', hint: 'Provide a topic ID'};
+  if (!/^\d+$/.test(String(args.id))) return {error: 'Invalid argument: id', hint: 'Topic ID must be numeric'};
+  const topicParams = new URLSearchParams({id: String(args.id)});
+  const replyParams = new URLSearchParams({topic_id: String(args.id)});
   const [topicResp, repliesResp] = await Promise.all([
-    fetch('https://www.v2ex.com/api/topics/show.json?id=' + args.id),
-    fetch('https://www.v2ex.com/api/replies/show.json?topic_id=' + args.id)
+    fetch('https://www.v2ex.com/api/topics/show.json?' + topicParams.toString()),
+    fetch('https://www.v2ex.com/api/replies/show.json?' + replyParams.toString())
   ]);
   if (!topicResp.ok) return {error: 'HTTP ' + topicResp.status};
   const topics = await topicResp.json();

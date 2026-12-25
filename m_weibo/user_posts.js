@@ -4,8 +4,8 @@
   "description": "获取微博用户发帖列表（手机版） (Get Weibo mobile user posts timeline: id, text, likes, comments, time)",
   "domain": "m.weibo.cn",
   "args": {
-    "uid": {"required": true, "description": "User ID (numeric)"},
-    "page": {"required": false, "description": "Page number (default: 1)"}
+    "uid": {"required": true, "description": "User ID (numeric)", "pattern": "^\\d+$"},
+    "page": {"required": false, "description": "Page number (default: 1)", "pattern": "^\\d+$"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -15,10 +15,12 @@
 
 async function(args) {
   if (!args.uid) return {error: 'Missing argument: uid'};
-  const page = parseInt(args.page) || 1;
+  if (!/^\d+$/.test(String(args.uid))) return {error: 'Invalid argument: uid', hint: 'uid must be numeric'};
+  const page = parseInt(args.page, 10) || 1;
 
   // Use the mobile API for user posts (timeline)
-  const resp = await fetch('/api/container/getIndex?containerid=107603' + args.uid + '&page=' + page, {
+  const params = new URLSearchParams({containerid: '107603' + String(args.uid), page: String(page)});
+  const resp = await fetch('/api/container/getIndex?' + params.toString(), {
     credentials: 'include',
     headers: {
       'MWeibo-Pwa': '1',

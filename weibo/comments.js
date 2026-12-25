@@ -4,9 +4,9 @@
   "description": "获取微博帖子评论列表 (Get Weibo post comments: author, text, likes, time)",
   "domain": "weibo.com",
   "args": {
-    "id": {"required": true, "description": "Post ID (numeric idstr)"},
-    "count": {"required": false, "description": "Number of comments (default: 20, max: 50)"},
-    "max_id": {"required": false, "description": "Pagination cursor (from previous response)"}
+    "id": {"required": true, "description": "Post ID (numeric idstr)", "pattern": "^\\d+$"},
+    "count": {"required": false, "description": "Number of comments (default: 20, max: 50)", "pattern": "^\\d+$"},
+    "max_id": {"required": false, "description": "Pagination cursor (from previous response)", "pattern": "^\\d+$"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -16,10 +16,20 @@
 
 async function(args) {
   if (!args.id) return {error: 'Missing argument: id'};
-  const count = Math.min(parseInt(args.count) || 20, 50);
+  if (!/^\d+$/.test(String(args.id))) return {error: 'Invalid argument: id', hint: 'id must be numeric'};
+  if (args.max_id && !/^\d+$/.test(String(args.max_id))) return {error: 'Invalid argument: max_id', hint: 'max_id must be numeric'};
+  const count = Math.min(parseInt(args.count, 10) || 20, 50);
 
-  let url = '/ajax/statuses/buildComments?flow=0&is_reload=1&id=' + args.id + '&is_show_bulletin=2&is_mix=0&count=' + count;
-  if (args.max_id) url += '&max_id=' + args.max_id;
+  const params = new URLSearchParams({
+    flow: '0',
+    is_reload: '1',
+    id: String(args.id),
+    is_show_bulletin: '2',
+    is_mix: '0',
+    count: String(count)
+  });
+  if (args.max_id) params.set('max_id', String(args.max_id));
+  const url = '/ajax/statuses/buildComments?' + params.toString();
 
   const resp = await fetch(url, {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: resp.status === 404 ? 'Post not found' : 'Not logged in?'};

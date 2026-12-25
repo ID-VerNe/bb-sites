@@ -42,6 +42,7 @@ async function loadAdapter(path, fetchImpl, extraGlobals = {}) {
     fetch: fetchImpl,
     console,
     URL,
+    URLSearchParams,
     setTimeout,
     clearTimeout,
     ...extraGlobals

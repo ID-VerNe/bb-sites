@@ -4,7 +4,7 @@
   "description": "获取小宇宙播客单集详情 (Get XiaoyuzhouFM podcast episode details: title, plays, comments, shownotes, guests)",
   "domain": "www.xiaoyuzhoufm.com",
   "args": {
-    "eid": {"required": true, "description": "Episode ID (URL 中的 ID)"}
+    "eid": {"required": true, "description": "Episode ID (URL 中的 ID)", "pattern": "^[a-fA-F0-9]+$"}
   },
   "readOnly": true,
   "example": "bb-browser site xiaoyuzhoufm/episode 69ba2e32f8b8079bfaef73e5"
@@ -13,6 +13,7 @@
 
 async function(args) {
   if (!args.eid) return {error: 'Missing argument: eid'};
+  if (!/^[a-fA-F0-9]+$/.test(String(args.eid))) return {error: 'Invalid argument: eid', hint: 'Episode ID must be hexadecimal'};
 
   // 先从任意小宇宙页面拿 buildId
   var indexResp = await fetch('https://www.xiaoyuzhoufm.com/', {credentials: 'include'});
@@ -23,7 +24,8 @@ async function(args) {
   var buildId = buildMatch[1];
 
   // 调 _next/data API
-  var apiUrl = 'https://www.xiaoyuzhoufm.com/_next/data/' + buildId + '/episode/' + args.eid + '.json?id=' + args.eid;
+  var epParams = new URLSearchParams({id: String(args.eid)});
+  var apiUrl = 'https://www.xiaoyuzhoufm.com/_next/data/' + encodeURIComponent(buildId) + '/episode/' + encodeURIComponent(args.eid) + '.json?' + epParams.toString();
   var resp = await fetch(apiUrl, {credentials: 'include'});
   if (!resp.ok) return {error: 'API HTTP ' + resp.status};
   var data = await resp.json();
@@ -73,6 +75,6 @@ async function(args) {
     guests: guests,
     links: links,
     shownotes: shownotes.substring(0, 3000),
-    url: 'https://www.xiaoyuzhoufm.com/episode/' + args.eid
+    url: 'https://www.xiaoyuzhoufm.com/episode/' + encodeURIComponent(args.eid)
   };
 }

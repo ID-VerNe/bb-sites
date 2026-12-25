@@ -4,8 +4,8 @@
   "description": "获取微博帖子评论列表（手机版） (Get Weibo mobile post comments: author, text, likes, time)",
   "domain": "m.weibo.cn",
   "args": {
-    "id": {"required": true, "description": "Post ID (mid)"},
-    "max_id": {"required": false, "description": "Pagination ID (from previous response)"}
+    "id": {"required": true, "description": "Post ID (mid)", "pattern": "^\\d+$"},
+    "max_id": {"required": false, "description": "Pagination ID (from previous response)", "pattern": "^\\d+$"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -15,11 +15,14 @@
 
 async function(args) {
   if (!args.id) return {error: 'Missing argument: id'};
-  const max_id = args.max_id || '';
+  if (!/^\d+$/.test(String(args.id))) return {error: 'Invalid argument: id', hint: 'id must be numeric'};
+  const max_id = args.max_id ? String(args.max_id) : '';
+  if (max_id && !/^\d+$/.test(max_id)) return {error: 'Invalid argument: max_id', hint: 'max_id must be numeric'};
 
   // Use the mobile API for hot comments
-  let url = '/comments/hotflow?id=' + args.id + '&mid=' + args.id + '&max_id_type=0';
-  if (max_id) url += '&max_id=' + max_id;
+  const params = new URLSearchParams({id: String(args.id), mid: String(args.id), max_id_type: '0'});
+  if (max_id) params.set('max_id', max_id);
+  const url = '/comments/hotflow?' + params.toString();
 
   const resp = await fetch(url, {
     credentials: 'include',

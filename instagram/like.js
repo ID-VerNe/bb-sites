@@ -4,7 +4,7 @@
   "description": "点赞帖子 (like post)",
   "domain": "www.instagram.com",
   "args": {
-    "pk": {"required": true, "description": "帖子 pk ID"}
+    "pk": {"required": true, "description": "帖子 pk ID", "pattern": "^\\d+$"}
   },
   "capabilities": ["network"],
   "readOnly": false,
@@ -14,11 +14,12 @@
 
 async function(args) {
   if (!args.pk) return {error: 'Missing argument: pk', hint: '请提供帖子 pk ID'};
+  if (!/^\d+$/.test(String(args.pk))) return {error: 'Invalid argument: pk', hint: '帖子 pk ID 必须为纯数字'};
 
   var csrfMatch = document.cookie.match(/csrftoken=([^;]+)/);
   if (!csrfMatch) return {error: 'Not logged in', hint: '请先登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
 
-  var resp = await fetch('/api/v1/web/likes/' + args.pk + '/like/', {
+  var resp = await fetch('/api/v1/web/likes/' + encodeURIComponent(args.pk) + '/like/', {
     method: 'POST',
     credentials: 'include',
     headers: {

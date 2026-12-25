@@ -4,7 +4,7 @@
   "description": "获取微博用户资料（手机版） (Get Weibo mobile user profile: id, screen_name, description, followers)",
   "domain": "m.weibo.cn",
   "args": {
-    "uid": {"required": true, "description": "User ID (numeric)"}
+    "uid": {"required": true, "description": "User ID (numeric)", "pattern": "^\\d+$"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -14,9 +14,11 @@
 
 async function(args) {
   if (!args.uid) return {error: 'Missing argument: uid'};
+  if (!/^\d+$/.test(String(args.uid))) return {error: 'Invalid argument: uid', hint: 'uid must be numeric'};
 
   // Use the mobile API for user profile
-  const resp = await fetch('/api/container/getIndex?containerid=100505' + args.uid, {
+  const params = new URLSearchParams({containerid: '100505' + String(args.uid)});
+  const resp = await fetch('/api/container/getIndex?' + params.toString(), {
     credentials: 'include',
     headers: {
       'MWeibo-Pwa': '1',

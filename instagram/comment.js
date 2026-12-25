@@ -4,7 +4,7 @@
   "description": "评论帖子 (add comment to post)",
   "domain": "www.instagram.com",
   "args": {
-    "pk": {"required": true, "description": "帖子 pk ID"},
+    "pk": {"required": true, "description": "帖子 pk ID", "pattern": "^\\d+$"},
     "text": {"required": true, "description": "评论内容"}
   },
   "capabilities": ["network"],
@@ -15,6 +15,7 @@
 
 async function(args) {
   if (!args.pk) return {error: 'Missing argument: pk', hint: '请提供帖子 pk ID'};
+  if (!/^\d+$/.test(String(args.pk))) return {error: 'Invalid argument: pk', hint: '帖子 pk ID 必须为纯数字'};
   if (!args.text) return {error: 'Missing argument: text', hint: '请提供评论内容'};
 
   var csrfMatch = document.cookie.match(/csrftoken=([^;]+)/);
@@ -23,7 +24,7 @@ async function(args) {
   var body = new URLSearchParams();
   body.append('comment_text', args.text);
 
-  var resp = await fetch('/api/v1/web/comments/' + args.pk + '/add/', {
+  var resp = await fetch('/api/v1/web/comments/' + encodeURIComponent(args.pk) + '/add/', {
     method: 'POST',
     credentials: 'include',
     headers: {
