@@ -43,8 +43,16 @@ async function loadJSON(path) {
 }
 
 async function loadAdapter(path, fetchImpl) {
-  const source = await readFile(new URL("../" + path, import.meta.url), "utf8");
-  const patched = source.replace(/async function\s*\(\s*args\s*\)\s*\{/, "globalThis.__adapter = async function(args) {");
+  const adapterUrl = new URL("../" + path, import.meta.url);
+  const helperUrl = new URL("_helper.js", adapterUrl);
+  let helperSource = "";
+  try {
+    helperSource = (await readFile(helperUrl, "utf8")) + "\n";
+  } catch (err) {
+    if (!err || err.code !== "ENOENT") throw err;
+  }
+  const source = await readFile(adapterUrl, "utf8");
+  const patched = helperSource + source.replace(/async function\s*\(\s*args\s*\)\s*\{/, "globalThis.__adapter = async function(args) {");
   const context = vm.createContext({ fetch: fetchImpl, console, URL, globalThis: {} });
   vm.runInContext(patched, context, { filename: path });
   assert.equal(typeof context.globalThis.__adapter, "function");

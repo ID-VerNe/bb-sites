@@ -44,7 +44,29 @@ async function(args) {
   if (!Array.isArray(ids)) return {error: 'Unexpected response', hint: 'HN Firebase topstories response was not a list'};
 
   const selected = ids.slice(0, count);
-  const items = await Promise.all(selected.map(async id => {
+  const limit = typeof createConcurrencyLimiter === 'function'
+    ? createConcurrencyLimiter(4)
+    : (function(max) {
+        let active = 0;
+        const queue = [];
+        function next() {
+          while (active < max && queue.length > 0) {
+            const entry = queue.shift();
+            active += 1;
+            Promise.resolve().then(entry.fn).then(entry.resolve, entry.reject).finally(function() {
+              active -= 1;
+              next();
+            });
+          }
+        }
+        return function(fn) {
+          return new Promise(function(resolve, reject) {
+            queue.push({fn: fn, resolve: resolve, reject: reject});
+            next();
+          });
+        };
+      })(4);
+  const items = await Promise.all(selected.map(id => limit(async () => {
     const itemUrl = 'https://hacker-news.firebaseio.com/v0/item/' + id + '.json';
     try {
       const itemResp = await fetch(itemUrl);
@@ -53,7 +75,7 @@ async function(args) {
     } catch (err) {
       return null;
     }
-  }));
+  })));
 
   const stats = {fetch_missing: 0, deleted_dead: 0, non_story: 0, missing_title: 0};
   const posts = items.map((item, i) => {
