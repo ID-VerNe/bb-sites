@@ -53,40 +53,44 @@ async function(args) {
     };
   }
 
-  // 第二步：移动端 rexxar API，补简介 / 投票数 / 语言 / 又名 / 上映日期 / 集数。
-  // 它带 Access-Control-Allow-Origin，可以跨域 fetch。
-  // 详情页 HTML 则会被豆瓣 sec 风控 302 到 sec.douban.com（跨域、无 CORS 头），
-  // 页内 fetch 在 CORS 检查阶段直接抛 TypeError: Failed to fetch，
-  // 所以 HTML 只能当可选增强，不能当主数据源。
+  // 第二步与第三步并发：移动端 rexxar API 与详情页 HTML 彼此独立。
+  // rexxar 带 Access-Control-Allow-Origin，补简介 / 投票数 / 语言 / 又名 / 上映日期 / 集数；
+  // 详情页 HTML 只做可选增强（评分分布 / IMDb / 推荐列表），redirect: 'manual' 让被风控的跨域跳转暴露成 opaqueredirect。
   const rexxarUrl = 'https://m.douban.com/rexxar/api/v2/' + (s.is_tv ? 'tv' : 'movie') + '/' + id;
-  let rich = null;
-  try {
-    const richResp = await fetch(rexxarUrl, {credentials: 'include'});
-    if (!richResp.ok) {
-      warn('REXXAR_HTTP', 'HTTP ' + richResp.status + ' (url: ' + rexxarUrl + ')');
-    } else {
-      rich = await richResp.json();
-    }
-  } catch (e) {
-    warn('REXXAR_FETCH_FAILED', errText(e) + ' (url: ' + rexxarUrl + ')');
-  }
-
-  // 第三步：详情页 HTML 只做可选增强（评分分布 / IMDb / 推荐列表）。
-  // redirect: 'manual' 让被风控的跨域跳转暴露成 opaqueredirect，而不是直接抛错。
   const pageUrl = 'https://movie.douban.com/subject/' + id + '/';
-  let doc = null;
-  try {
-    const pageResp = await fetch(pageUrl, {credentials: 'include', redirect: 'manual'});
-    if (pageResp.type === 'opaqueredirect') {
-      warn('PAGE_REDIRECTED', 'Detail page request was redirected or blocked, page fields skipped (url: ' + pageUrl + ')');
-    } else if (!pageResp.ok) {
-      warn('PAGE_HTTP', 'HTTP ' + pageResp.status + ' (url: ' + pageUrl + ')');
-    } else {
-      doc = new DOMParser().parseFromString(await pageResp.text(), 'text/html');
-    }
-  } catch (e) {
-    warn('PAGE_FETCH_FAILED', errText(e) + ' (url: ' + pageUrl + ')');
-  }
+
+  const [rexxarResult, pageResult] = await Promise.all([
+    (async function() {
+      try {
+        const richResp = await fetch(rexxarUrl, {credentials: 'include'});
+        if (!richResp.ok) {
+          return {rich: null, warning: ['REXXAR_HTTP', 'HTTP ' + richResp.status + ' (url: ' + rexxarUrl + ')']};
+        }
+        return {rich: await richResp.json(), warning: null};
+      } catch (e) {
+        return {rich: null, warning: ['REXXAR_FETCH_FAILED', errText(e) + ' (url: ' + rexxarUrl + ')']};
+      }
+    })(),
+    (async function() {
+      try {
+        const pageResp = await fetch(pageUrl, {credentials: 'include', redirect: 'manual'});
+        if (pageResp.type === 'opaqueredirect') {
+          return {doc: null, warning: ['PAGE_REDIRECTED', 'Detail page request was redirected or blocked, page fields skipped (url: ' + pageUrl + ')']};
+        }
+        if (!pageResp.ok) {
+          return {doc: null, warning: ['PAGE_HTTP', 'HTTP ' + pageResp.status + ' (url: ' + pageUrl + ')']};
+        }
+        return {doc: new DOMParser().parseFromString(await pageResp.text(), 'text/html'), warning: null};
+      } catch (e) {
+        return {doc: null, warning: ['PAGE_FETCH_FAILED', errText(e) + ' (url: ' + pageUrl + ')']};
+      }
+    })()
+  ]);
+
+  if (rexxarResult.warning) warn(rexxarResult.warning[0], rexxarResult.warning[1]);
+  if (pageResult.warning) warn(pageResult.warning[0], pageResult.warning[1]);
+  const rich = rexxarResult.rich;
+  const doc = pageResult.doc;
 
   let summary = '', ratingDist = {}, hotComments = [], recommendations = [], votes = null, info = '';
 

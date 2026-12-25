@@ -11,7 +11,12 @@
 */
 
 async function(args) {
-  const resp = await fetch('https://api.bilibili.com/x/web-interface/nav', {credentials: 'include'});
+  const [resp, statData] = await Promise.all([
+    fetch('https://api.bilibili.com/x/web-interface/nav', {credentials: 'include'}),
+    fetch('https://api.bilibili.com/x/web-interface/nav/stat', {credentials: 'include'})
+      .then(r => r.json())
+      .catch(() => null)
+  ]);
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
   const d = await resp.json();
   if (d.code !== 0) return {error: d.message || 'API error ' + d.code, hint: 'Not logged in?'};
@@ -33,13 +38,9 @@ async function(args) {
     follower: null,
     following: null
   };
-  try {
-    const statResp = await fetch('https://api.bilibili.com/x/web-interface/nav/stat', {credentials: 'include'});
-    const statData = await statResp.json();
-    if (statData.code === 0 && statData.data) {
-      result.follower = statData.data.follower;
-      result.following = statData.data.following;
-    }
-  } catch(e) {}
+  if (statData && statData.code === 0 && statData.data) {
+    result.follower = statData.data.follower;
+    result.following = statData.data.following;
+  }
   return result;
 }

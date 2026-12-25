@@ -4,7 +4,8 @@
   "description": "获取用户发帖列表（自动翻页）",
   "domain": "www.reddit.com",
   "args": {
-    "username": {"required": false, "description": "Reddit username (defaults to current user)"}
+    "username": {"required": false, "description": "Reddit username (defaults to current user)"},
+    "count": {"required": false, "description": "Maximum number of posts to return (default: all up to 20 pages); legacy alias: limit"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -46,9 +47,24 @@ async function(args) {
     }
   }
 
+  const rawCount = args.count !== undefined && args.count !== null && args.count !== ''
+    ? args.count
+    : args.limit;
+  const parsedLimit = rawCount !== undefined && rawCount !== null && rawCount !== ''
+    ? parseInt(rawCount, 10)
+    : null;
+  const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : null;
+  const getHeader = (resp, name) => {
+    if (!resp.headers) return null;
+    if (typeof resp.headers.get === 'function') return resp.headers.get(name);
+    return resp.headers[name] ?? resp.headers[name.toLowerCase()] ?? null;
+  };
+
   let after = null, allPosts = [], page = 0;
+  let hasMore = false;
   do {
-    const url = '/user/' + username + '/submitted/.json?limit=100&raw_json=1' + (after ? '&after=' + after : '');
+    const pageSize = limit ? Math.min(100, limit - allPosts.length) : 100;
+    const url = '/user/' + username + '/submitted/.json?limit=' + pageSize + '&raw_json=1' + (after ? '&after=' + after : '');
     const resp = await fetch(url, {credentials: 'include'});
     if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: resp.status === 404 ? 'User not found: ' + username : 'API error'};
     const d = await resp.json();
@@ -59,11 +75,33 @@ async function(args) {
       permalink: 'https://www.reddit.com' + c.data.permalink,
       selftext_preview: (c.data.selftext || '').substring(0, 200)
     }));
-    allPosts = allPosts.concat(posts);
+    allPosts.push(...posts);
+    if (limit && allPosts.length > limit) {
+      allPosts.length = limit;
+    }
     after = d.data.after;
     page++;
-    if (after) await new Promise(r => setTimeout(r, 500));
-  } while (after && page < 20);
+    hasMore = Boolean(after) && page < 20 && (!limit || allPosts.length < limit);
+    if (hasMore) {
+      const remRaw = getHeader(resp, 'x-ratelimit-remaining');
+      const resetRaw = getHeader(resp, 'x-ratelimit-reset');
+      const remaining = remRaw !== null ? parseFloat(remRaw) : NaN;
+      const reset = resetRaw !== null ? parseFloat(resetRaw) : NaN;
+      let delayMs = 500;
+      if (Number.isFinite(remaining)) {
+        if (remaining <= 2) {
+          delayMs = Number.isFinite(reset) && reset > 0
+            ? Math.min(Math.ceil(reset * 1000), 5000)
+            : 1000;
+        } else if (remaining < 10) {
+          delayMs = 500;
+        } else {
+          delayMs = 100;
+        }
+      }
+      if (delayMs > 0) await new Promise(r => setTimeout(r, delayMs));
+    }
+  } while (hasMore);
 
   return {total: allPosts.length, posts: allPosts};
 }

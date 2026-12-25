@@ -15,7 +15,13 @@
 async function(args) {
   const bvid = args.bvid || args._positional?.[0];
   if (!bvid) return {error: 'Missing argument: bvid'};
-  const resp = await fetch('https://api.bilibili.com/x/web-interface/view?bvid=' + encodeURIComponent(bvid), {credentials: 'include'});
+  const encodedBvid = encodeURIComponent(bvid);
+  const [resp, d2] = await Promise.all([
+    fetch('https://api.bilibili.com/x/web-interface/view?bvid=' + encodedBvid, {credentials: 'include'}),
+    fetch('https://api.bilibili.com/x/web-interface/archive/related?bvid=' + encodedBvid, {credentials: 'include'})
+      .then(r => r.json())
+      .catch(() => null)
+  ]);
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
   const d = await resp.json();
   if (d.code !== 0) return {error: d.message || 'API error ' + d.code, hint: d.code === -404 ? 'Video not found' : 'Not logged in?'};
@@ -53,21 +59,16 @@ async function(args) {
     url: 'https://www.bilibili.com/video/' + v.bvid
   };
 
-  // Also fetch related videos
-  try {
-    const resp2 = await fetch('https://api.bilibili.com/x/web-interface/archive/related?bvid=' + encodeURIComponent(bvid), {credentials: 'include'});
-    const d2 = await resp2.json();
-    if (d2.code === 0 && d2.data) {
-      result.related = d2.data.slice(0, 5).map(r => ({
-        bvid: r.bvid,
-        title: r.title,
-        author: r.owner?.name,
-        view: r.stat?.view,
-        duration: r.duration,
-        url: 'https://www.bilibili.com/video/' + r.bvid
-      }));
-    }
-  } catch(e) {}
+  if (d2 && d2.code === 0 && d2.data) {
+    result.related = d2.data.slice(0, 5).map(r => ({
+      bvid: r.bvid,
+      title: r.title,
+      author: r.owner?.name,
+      view: r.stat?.view,
+      duration: r.duration,
+      url: 'https://www.bilibili.com/video/' + r.bvid
+    }));
+  }
 
   return result;
 }
