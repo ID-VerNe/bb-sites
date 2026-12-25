@@ -13,10 +13,9 @@
 */
 
 async function(args) {
-  const ct0 = document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith('ct0='))?.split('=')[1];
-  if (!ct0) return {error: 'No ct0 cookie', hint: 'Please log in to https://x.com first.'};
-  const bearer = decodeURIComponent('AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA');
-  const _h = {'Authorization':'Bearer '+bearer, 'X-Csrf-Token':ct0, 'X-Twitter-Auth-Type':'OAuth2Session', 'X-Twitter-Active-User':'yes'};
+  const auth = getTwitterAuth();
+  if (auth.error) return auth.error;
+  const _h = auth.headers;
 
   const count = Math.min(parseInt(args.count) || 20, 50);
   const variables = JSON.stringify({timeline_type: 'All', count});

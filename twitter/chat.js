@@ -15,8 +15,11 @@
 
 async function(args) {
   if (!args.conversation_id) return {error: 'Missing argument: conversation_id', hint: 'Provide conversation ID from URL, e.g. 115897222-2741527221'};
-  const ct0 = document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith('ct0='))?.split('=')[1];
-  if (!ct0) return {error: 'No ct0 cookie', hint: 'Not logged into x.com. Open x.com and log in first.'};
+  const auth = getTwitterAuth({
+    missingCookieHint: 'Not logged into x.com. Open x.com and log in first.',
+    includeHeaders: false
+  });
+  if (auth.error) return auth.error;
 
   let convId = args.conversation_id;
   const urlMatch = convId.match(/\/chat\/([^\/?]+)/);
@@ -112,8 +115,7 @@ async function(args) {
 
   // ── Fallback: API approach (works for non-encrypted conversations) ──
 
-  const bearer = decodeURIComponent('AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA');
-  const _h = {'Authorization':'Bearer '+bearer, 'X-Csrf-Token':ct0, 'X-Twitter-Auth-Type':'OAuth2Session', 'X-Twitter-Active-User':'yes'};
+  const _h = buildTwitterHeaders(auth.ct0);
 
   const count = Math.min(parseInt(args.count) || 50, 100);
   const params = new URLSearchParams({
