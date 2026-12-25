@@ -5,7 +5,8 @@
   "domain": "pypi.org",
   "args": {
     "query": {"required": true, "description": "Search keyword"},
-    "page": {"required": false, "description": "Page number (default 1)"}
+    "page": {"required": false, "description": "Page number (default 1)"},
+    "count": {"required": false, "description": "Max results to return"}
   },
   "readOnly": true,
   "example": "bb-browser site pypi/search \"machine learning\""
@@ -16,6 +17,8 @@ async function(args) {
   const query = args.query || args._text;
   if (!query) return {error: 'Missing query. Usage: bb-browser site pypi/search "QUERY"'};
   const page = args.page || 1;
+  const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
+  const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
   const url = `/search/?q=${encodeURIComponent(query)}&page=${page}`;
   const resp = await fetch(url, {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Make sure a pypi.org tab is open'};
@@ -40,5 +43,6 @@ async function(args) {
     });
   });
 
-  return {query, page: Number(page), count: packages.length, packages};
+  const finalPackages = limit !== null ? packages.slice(0, limit) : packages;
+  return {query, page: Number(page), count: finalPackages.length, packages: finalPackages};
 }

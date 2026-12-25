@@ -4,7 +4,7 @@
   "description": "Search Zhihu for questions and answers",
   "domain": "www.zhihu.com",
   "args": {
-    "keyword": {"required": true, "description": "Search keyword"},
+    "query": {"required": true, "description": "Search query"},
     "count": {"required": false, "description": "Number of results (default: 10, max: 20)"}
   },
   "capabilities": ["network"],
@@ -14,9 +14,10 @@
 */
 
 async function(args) {
-  if (!args.keyword) return {error: 'Missing argument: keyword'};
-  const count = Math.min(parseInt(args.count) || 10, 20);
-  const resp = await fetch('https://www.zhihu.com/api/v4/search_v3?q=' + encodeURIComponent(args.keyword) + '&t=general&offset=0&limit=' + count, {credentials: 'include'});
+  const query = args.query || args.keyword;
+  if (!query) return {error: 'Missing argument: query'};
+  const count = Math.min(parseInt(args.count ?? args.max ?? args.limit) || 10, 20);
+  const resp = await fetch('https://www.zhihu.com/api/v4/search_v3?q=' + encodeURIComponent(query) + '&t=general&offset=0&limit=' + count, {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
   const d = await resp.json();
 
@@ -50,7 +51,8 @@ async function(args) {
     });
 
   return {
-    keyword: args.keyword,
+    query,
+    keyword: query,
     count: results.length,
     has_more: !d.paging?.is_end,
     results

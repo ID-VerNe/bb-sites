@@ -5,7 +5,7 @@
   "domain": "www.youtube.com",
   "args": {
     "id": {"required": false, "description": "Video ID (defaults to current page video)"},
-    "max": {"required": false, "description": "Max comments to return (default: 20)"}
+    "count": {"required": false, "description": "Max comments to return (default: 20)"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -16,7 +16,7 @@
 async function(args) {
   const currentUrl = location.href;
   let videoId = args.id;
-  const max = Math.min(parseInt(args.max) || 20, 100);
+  const max = Math.min(parseInt(args.count ?? args.max ?? args.limit) || 20, 100);
 
   if (!videoId) {
     const match = currentUrl.match(/[?&]v=([a-zA-Z0-9_-]{11})/);

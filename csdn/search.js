@@ -5,7 +5,8 @@
   "domain": "so.csdn.net",
   "args": {
     "query": {"required": true, "description": "Search query"},
-    "page": {"required": false, "description": "Page number (default 1)"}
+    "page": {"required": false, "description": "Page number (default 1)"},
+    "count": {"required": false, "description": "Max results to return"}
   },
   "readOnly": true,
   "example": "bb-browser site csdn/search \"Python\""
@@ -15,6 +16,8 @@
 async function(args) {
   if (!args.query) return {error: 'Missing argument: query'};
   const page = parseInt(args.page) || 1;
+  const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
+  const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
 
   const url = 'https://so.csdn.net/api/v3/search?q=' + encodeURIComponent(args.query)
     + '&t=all&p=' + page
@@ -41,11 +44,13 @@ async function(args) {
     created: item.create_time ? new Date(parseInt(item.create_time)).toISOString() : null
   }));
 
+  const finalResults = limit !== null ? results.slice(0, limit) : results;
+
   return {
     query: args.query,
     page: page,
     total: d.total || 0,
-    count: results.length,
-    results: results
+    count: finalResults.length,
+    results: finalResults
   };
 }

@@ -4,7 +4,7 @@
   "description": "Search Bilibili videos by keyword",
   "domain": "www.bilibili.com",
   "args": {
-    "keyword": {"required": true, "description": "Search keyword"},
+    "query": {"required": true, "description": "Search query"},
     "page": {"required": false, "description": "Page number (default: 1)"},
     "count": {"required": false, "description": "Results per page (default: 20, max: 50)"},
     "order": {"required": false, "description": "Sort order: totalrank (default), click (views), pubdate (newest), dm (danmaku), stow (favorites)"}
@@ -16,11 +16,12 @@
 */
 
 async function(args) {
-  if (!args.keyword) return {error: 'Missing argument: keyword'};
+  const query = args.query || args.keyword;
+  if (!query) return {error: 'Missing argument: query'};
   const page = parseInt(args.page) || 1;
-  const ps = Math.min(parseInt(args.count) || 20, 50);
+  const ps = Math.min(parseInt(args.count ?? args.max ?? args.limit) || 20, 50);
   const order = args.order || 'totalrank';
-  const params = new URLSearchParams({search_type: 'video', keyword: args.keyword, page: String(page), page_size: String(ps), order});
+  const params = new URLSearchParams({search_type: 'video', keyword: query, page: String(page), page_size: String(ps), order});
   const resp = await fetch('https://api.bilibili.com/x/web-interface/wbi/search/type?' + params, {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
   const d = await resp.json();
@@ -38,5 +39,5 @@ async function(args) {
     pub_date: r.pubdate ? new Date(r.pubdate * 1000).toISOString() : null,
     url: 'https://www.bilibili.com/video/' + r.bvid
   }));
-  return {keyword: args.keyword, page, total: d.data?.numResults || 0, count: videos.length, videos};
+  return {query, keyword: query, page, total: d.data?.numResults || 0, count: videos.length, videos};
 }

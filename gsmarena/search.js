@@ -4,7 +4,8 @@
   "description": "GSMArena 手机搜索",
   "domain": "www.gsmarena.com",
   "args": {
-    "query": {"required": true, "description": "Phone name to search (e.g. iPhone 16, Galaxy S25)"}
+    "query": {"required": true, "description": "Phone name to search (e.g. iPhone 16, Galaxy S25)"},
+    "count": {"required": false, "description": "Max results to return"}
   },
   "readOnly": true,
   "example": "bb-browser site gsmarena/search \"iPhone 16\""
@@ -13,6 +14,8 @@
 
 async function(args) {
   if (!args.query) return {error: 'Missing argument: query', hint: 'Provide a phone name to search'};
+  const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
+  const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
 
   const q = encodeURIComponent(args.query);
   const url = 'https://www.gsmarena.com/results.php3?sQuickSearch=yes&sName=' + q;
@@ -84,5 +87,6 @@ async function(args) {
     return {query: args.query, count: 0, results: [], message: 'No phones matched'};
   }
 
-  return {query: args.query, count: results.length, results: results};
+  const finalResults = limit !== null ? results.slice(0, limit) : results;
+  return {query: args.query, count: finalResults.length, results: finalResults};
 }

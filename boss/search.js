@@ -8,7 +8,8 @@
     "city": {"required": false, "description": "City code (default 101010100=北京, 101020100=上海, 101280100=广州, 101210100=杭州, 101280600=深圳)"},
     "page": {"required": false, "description": "Page number (default 1)"},
     "experience": {"required": false, "description": "Experience filter (e.g. 101=在校, 102=应届, 103=1年以内, 104=1-3年, 105=3-5年, 106=5-10年, 107=10年以上)"},
-    "degree": {"required": false, "description": "Degree filter (e.g. 209=高中, 208=大专, 206=本科, 203=硕士, 201=博士)"}
+    "degree": {"required": false, "description": "Degree filter (e.g. 209=高中, 208=大专, 206=本科, 203=硕士, 201=博士)"},
+    "count": {"required": false, "description": "Max results to return"}
   },
   "readOnly": true,
   "example": "bb-browser site boss/search \"AI agent\""
@@ -19,6 +20,8 @@ async function(args) {
   if (!args.query) return {error: 'Missing argument: query', hint: 'Provide a job search keyword'};
   const city = args.city || '101010100';
   const page = parseInt(args.page) || 1;
+  const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
+  const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
   const params = new URLSearchParams({
     scene: '1', query: args.query, city, page: String(page), pageSize: '15',
     experience: args.experience || '', degree: args.degree || '',
@@ -91,7 +94,7 @@ async function(args) {
   if (resp.ok && (code === 0 || code === '0')) {
     const zpData = d.zpData || {};
     const rawJobs = Array.isArray(zpData.jobList) ? zpData.jobList : [];
-    const jobs = rawJobs.map(j => ({
+    const mappedJobs = rawJobs.map(j => ({
       name: j.jobName, salary: j.salaryDesc, company: j.brandName,
       city: j.cityName, area: j.areaDistrict, district: j.businessDistrict,
       experience: j.jobExperience, degree: j.jobDegree,
@@ -101,6 +104,7 @@ async function(args) {
       jobId: j.encryptJobId, securityId: j.securityId,
       url: j.encryptJobId ? `https://www.zhipin.com/job_detail/${j.encryptJobId}.html` : undefined
     }));
+    const jobs = limit !== null ? mappedJobs.slice(0, limit) : mappedJobs;
     const total = typeof zpData.totalCount === 'number' ? zpData.totalCount : jobs.length;
     return {query: args.query, city, page, total, count: jobs.length, jobs};
   }

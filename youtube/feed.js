@@ -5,7 +5,7 @@
   "domain": "www.youtube.com",
   "args": {
     "type": {"required": false, "description": "Feed type: 'home' (default) or 'subscriptions'"},
-    "max": {"required": false, "description": "Max videos to return (default: 20)"}
+    "count": {"required": false, "description": "Max videos to return (default: 20)"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -15,7 +15,7 @@
 
 async function(args) {
   const feedType = (args.type || 'home').toLowerCase();
-  const max = Math.min(parseInt(args.max) || 20, 50);
+  const max = Math.min(parseInt(args.count ?? args.max ?? args.limit) || 20, 50);
 
   if (feedType !== 'home' && feedType !== 'subscriptions') {
     return {error: 'Invalid feed type', hint: 'Use "home" or "subscriptions"'};

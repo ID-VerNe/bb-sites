@@ -8,6 +8,11 @@
       "type": "string",
       "required": true,
       "description": "搜索关键词"
+    },
+    "count": {
+      "type": "number",
+      "required": false,
+      "description": "Max results to return"
     }
   },
   "readOnly": true,
@@ -18,6 +23,8 @@
 async function(args) {
   const query = (args.query || '').trim().toLowerCase();
   if (!query) return {error: 'query is required'};
+  const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
+  const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
   const firstChar = query[0];
   const url = `https://v3.sg.media-imdb.com/suggestion/${firstChar}/${encodeURIComponent(query)}.json`;
   const resp = await fetch(url);
@@ -32,5 +39,6 @@ async function(args) {
     imageUrl: item.i?.imageUrl,
     url: item.id ? `https://www.imdb.com/title/${item.id}/` : undefined
   }));
-  return {count: items.length, results: items};
+  const finalItems = limit !== null ? items.slice(0, limit) : items;
+  return {count: finalItems.length, results: finalItems};
 }

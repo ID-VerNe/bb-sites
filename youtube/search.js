@@ -5,7 +5,7 @@
   "domain": "www.youtube.com",
   "args": {
     "query": {"required": true, "description": "Search query string"},
-    "max": {"required": false, "description": "Max results to return (default: 20)"}
+    "count": {"required": false, "description": "Max results to return (default: 20)"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -14,20 +14,21 @@
 */
 
 async function(args) {
-  if (!args.query) return {error: 'Missing argument: query', hint: 'Provide a search query'};
+  const query = args.query || args.keyword || args.q;
+  if (!query) return {error: 'Missing argument: query', hint: 'Provide a search query'};
 
   const cfg = window.ytcfg?.data_ || {};
   const apiKey = cfg.INNERTUBE_API_KEY;
   const context = cfg.INNERTUBE_CONTEXT;
   if (!apiKey || !context) return {error: 'YouTube config not found', hint: 'Make sure you are on youtube.com'};
 
-  const max = Math.min(parseInt(args.max) || 20, 50);
+  const max = Math.min(parseInt(args.count ?? args.max ?? args.limit) || 20, 50);
 
   const resp = await fetch('/youtubei/v1/search?key=' + apiKey + '&prettyPrint=false', {
     method: 'POST',
     credentials: 'include',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({context, query: args.query})
+    body: JSON.stringify({context, query})
   });
 
   if (!resp.ok) return {error: 'Search API returned HTTP ' + resp.status, hint: 'YouTube API error'};
@@ -57,7 +58,8 @@ async function(args) {
   }
 
   return {
-    query: args.query,
+    query,
+    count: videos.length,
     resultCount: videos.length,
     videos
   };

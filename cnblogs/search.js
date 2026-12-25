@@ -5,7 +5,8 @@
   "domain": "zzkx.cnblogs.com",
   "args": {
     "query": {"required": true, "description": "Search query"},
-    "page": {"required": false, "description": "Page number (default 1)"}
+    "page": {"required": false, "description": "Page number (default 1)"},
+    "count": {"required": false, "description": "Max results to return"}
   },
   "readOnly": true,
   "example": "bb-browser site cnblogs/search \"Python\""
@@ -16,6 +17,8 @@ async function(args) {
   const query = args.query;
   if (!query) return {error: 'query is required'};
   const page = Math.max(1, parseInt(args.page, 10) || 1);
+  const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
+  const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
 
   const endpoint = 'https://zzkx.cnblogs.com/s';
   const url = endpoint + '?w=' + encodeURIComponent(query) + '&p=' + page;
@@ -103,10 +106,12 @@ async function(args) {
     };
   }
 
+  const finalResults = limit !== null ? results.slice(0, limit) : results;
+
   return {
     query: query,
     page: page,
-    count: results.length,
-    results: results
+    count: finalResults.length,
+    results: finalResults
   };
 }

@@ -4,7 +4,8 @@
   "description": "搜索用户/标签 (user search: username, full_name, pk, is_verified, profile_pic_url)",
   "domain": "www.instagram.com",
   "args": {
-    "query": {"required": true, "description": "搜索关键词"}
+    "query": {"required": true, "description": "搜索关键词"},
+    "count": {"required": false, "description": "Max results per category to return"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -14,6 +15,8 @@
 
 async function(args) {
   if (!args.query) return {error: 'Missing argument: query', hint: '请提供搜索关键词'};
+  var rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
+  var limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
 
   var csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
   if (!csrftoken) return {error: 'Not logged in', hint: '请先在浏览器中登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
@@ -86,8 +89,14 @@ async function(args) {
     };
   });
 
+  if (limit !== null) {
+    users = users.slice(0, limit);
+    hashtags = hashtags.slice(0, limit);
+  }
+
   return {
     query: args.query,
+    count: users.length + hashtags.length,
     user_count: users.length,
     users: users,
     hashtag_count: hashtags.length,

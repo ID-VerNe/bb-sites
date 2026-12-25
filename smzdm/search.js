@@ -4,7 +4,7 @@
   "description": "什么值得买搜索好价",
   "domain": "search.smzdm.com",
   "args": {
-    "keyword": {"required": true, "description": "Search keyword (e.g. 耳机)"},
+    "query": {"required": true, "description": "Search query (e.g. 耳机)"},
     "count": {"required": false, "description": "Max results to return (default: 20)"}
   },
   "capabilities": ["network"],
@@ -14,9 +14,9 @@
 */
 
 async function(args) {
-  if (!args.keyword) return {error: 'Missing argument: keyword'};
-  const keyword = args.keyword;
-  const maxCount = parseInt(args.count) || 20;
+  const keyword = args.query || args.keyword;
+  if (!keyword) return {error: 'Missing argument: query'};
+  const maxCount = parseInt(args.count ?? args.max ?? args.limit) || 20;
   const q = encodeURIComponent(keyword);
 
   // Use youhui channel for deal items with prices; fall back to home channel
@@ -138,5 +138,5 @@ async function(args) {
     results.push(result);
   });
 
-  return {keyword: keyword, channel: channel, count: results.length, results: results};
+  return {query: keyword, keyword: keyword, channel: channel, count: results.length, results: results};
 }

@@ -5,7 +5,8 @@
   "domain": "www.qidian.com",
   "args": {
     "query": {"required": true, "description": "Search keyword (e.g. 仙侠, 系统流)"},
-    "page": {"required": false, "description": "Page number (default 1)"}
+    "page": {"required": false, "description": "Page number (default 1)"},
+    "count": {"required": false, "description": "Max results to return"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -16,6 +17,8 @@
 async function(args) {
   if (!args.query) return {error: 'Missing argument: query'};
   const page = parseInt(args.page) || 1;
+  const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
+  const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
   const kw = encodeURIComponent(args.query);
 
   const url = 'https://www.qidian.com/so/' + kw + '.html' + (page > 1 ? '?page=' + page : '');
@@ -57,7 +60,8 @@ async function(args) {
         cover: b.bookCoverUrl || b.cover || null,
         url: 'https://book.qidian.com/info/' + (b.bookId || b.bid || b.id) + '/'
       }));
-      return {query: args.query, page, count: books.length, books};
+      const finalBooks = limit !== null ? books.slice(0, limit) : books;
+      return {query: args.query, page, count: finalBooks.length, books: finalBooks};
     }
   }
 
@@ -134,7 +138,8 @@ async function(args) {
     if (books.length > 0) {
       const pageInfo = doc.querySelector('[class*="pagination"], [class*="page"]');
       const hasMore = pageInfo ? pageInfo.textContent.includes('下一页') : false;
-      return {query: args.query, page, count: books.length, hasMore, books};
+      const finalBooks = limit !== null ? books.slice(0, limit) : books;
+      return {query: args.query, page, count: finalBooks.length, hasMore, books: finalBooks};
     }
   }
 
@@ -157,7 +162,8 @@ async function(args) {
       });
     });
     if (books.length > 0) {
-      return {query: args.query, page, count: books.length, books, note: 'Partial results'};
+      const finalBooks = limit !== null ? books.slice(0, limit) : books;
+      return {query: args.query, page, count: finalBooks.length, books: finalBooks, note: 'Partial results'};
     }
   }
 
