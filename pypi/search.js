@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "pypi/search",
-  "description": "搜索 Python 包",
+  "description": "搜索 PyPI Python 软件包 (Search PyPI Python packages: name, version, description, url)",
   "domain": "pypi.org",
   "args": {
     "query": {"required": true, "description": "Search keyword"},

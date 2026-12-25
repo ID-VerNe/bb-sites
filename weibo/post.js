@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "weibo/post",
-  "description": "Get a single Weibo post by ID (numeric or mblogid)",
+  "description": "获取单条微博帖子详情 (Get single Weibo post details by ID or mblogid: author, text, pics, stats)",
   "domain": "weibo.com",
   "args": {
     "id": {"required": true, "description": "Post ID (numeric idstr) or mblogid (short alphanumeric ID from URL)"}

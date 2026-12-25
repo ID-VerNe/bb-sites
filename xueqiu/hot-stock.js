@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "xueqiu/hot-stock",
-  "description": "获取雪球热门股票榜",
+  "description": "获取雪球热门股票榜单 (Get Xueqiu hot trending stocks list: symbol, name, current, percent)",
   "domain": "xueqiu.com",
   "args": {
     "count": {"required": false, "description": "返回数量，默认 20，最大 50"},

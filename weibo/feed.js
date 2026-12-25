@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "weibo/feed",
-  "description": "Get Weibo home timeline (posts from followed users)",
+  "description": "获取微博首页关注时间线 (Get Weibo home timeline feed from followed users: author, text, stats, time)",
   "domain": "weibo.com",
   "args": {
     "count": {"required": false, "description": "Number of posts (default: 15, max: 50)"}

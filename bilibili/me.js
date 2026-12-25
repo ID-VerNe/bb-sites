@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "bilibili/me",
-  "description": "Get current Bilibili logged-in user info",
+  "description": "获取当前登录 B站用户信息 (Get current Bilibili logged-in user info: uname, mid, level, coins, following)",
   "domain": "www.bilibili.com",
   "args": {},
   "capabilities": ["network"],

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "linkedin/search",
-  "description": "搜索 LinkedIn 帖子",
+  "description": "搜索 LinkedIn 帖子动态 (Search LinkedIn posts: author, headline, text, reactions, url)",
   "domain": "www.linkedin.com",
   "args": {
     "query": {"required": true, "description": "Search keyword"},

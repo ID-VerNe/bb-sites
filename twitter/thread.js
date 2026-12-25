@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "twitter/thread",
-  "description": "获取推文对话线程（原文 + 所有回复）",
+  "description": "获取 Twitter 推文对话线程 (Get Twitter tweet thread and replies: author, text, replies, stats)",
   "domain": "x.com",
   "args": {
     "tweet_id": {"required": true, "description": "Tweet ID (numeric) or full URL"}

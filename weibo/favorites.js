@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "weibo/favorites",
-  "description": "Get current user's favorited (bookmarked) Weibo posts",
+  "description": "获取当前用户微博收藏列表 (Get current Weibo user favorited bookmarked posts: author, text, time, url)",
   "domain": "weibo.com",
   "args": {
     "page": {"required": false, "description": "Page number (default: 1, use 'all' to fetch everything)"},

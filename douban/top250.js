@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "douban/top250",
-  "description": "Get Douban Top 250 movies list",
+  "description": "获取豆瓣电影 Top 250 榜单 (Get Douban Top 250 movies list: rank, title, rating, quote, url)",
   "domain": "movie.douban.com",
   "args": {
     "start": {"required": false, "description": "Start position (default: 0, step by 25). Use 0 for #1-25, 25 for #26-50, etc."}

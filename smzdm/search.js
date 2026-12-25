@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "smzdm/search",
-  "description": "什么值得买搜索好价",
+  "description": "搜索什么值得买好价优惠 (Search SMZDM deals and discounts: title, price, mall, worthy, url)",
   "domain": "search.smzdm.com",
   "args": {
     "query": {"required": true, "description": "Search query (e.g. 耳机)"},

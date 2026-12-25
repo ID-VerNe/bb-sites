@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "reuters/search",
-  "description": "Reuters 路透社新闻搜索",
+  "description": "搜索路透社新闻报道 (Search Reuters news articles: title, summary, date, url)",
   "domain": "www.reuters.com",
   "args": {
     "query": {"required": true, "description": "Search query"},

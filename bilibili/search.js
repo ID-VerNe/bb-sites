@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "bilibili/search",
-  "description": "Search Bilibili videos by keyword",
+  "description": "搜索 B站视频 (Search Bilibili videos by keyword: title, bvid, author, views, duration)",
   "domain": "www.bilibili.com",
   "args": {
     "query": {"required": true, "description": "Search query"},

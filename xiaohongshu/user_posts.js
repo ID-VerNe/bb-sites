@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "xiaohongshu/user_posts",
-  "description": "Get Xiaohongshu user posts",
+  "description": "获取小红书用户发布的笔记列表 (Get Xiaohongshu user posts list: note_id, title, likes, xsec_token)",
   "domain": "www.xiaohongshu.com",
   "args": {
     "user_id": {"required": true, "description": "User ID"}

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "jike/search",
-  "description": "即刻搜索动态",
+  "description": "搜索即刻动态内容 (Search Jike posts: author, content, topic, likes, url)",
   "domain": "web.okjike.com",
   "args": {
     "query": {"required": true, "description": "Search query"},

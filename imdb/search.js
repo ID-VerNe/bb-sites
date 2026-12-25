@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "imdb/search",
-  "description": "IMDb 电影搜索",
+  "description": "搜索 IMDb 电影与剧集 (Search IMDb movies and TV shows: title, year, cast, id, url)",
   "domain": "www.imdb.com",
   "args": {
     "query": {

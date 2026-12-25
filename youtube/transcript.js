@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "youtube/transcript",
-  "description": "Get video transcript/captions (must be on the video page)",
+  "description": "获取 YouTube 视频字幕文稿 (Get YouTube video transcript and captions: language, segments, full_text)",
   "domain": "www.youtube.com",
   "args": {
     "lang": {"required": false, "description": "Language code (default: first available, e.g. 'en', 'ja')"}

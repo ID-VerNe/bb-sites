@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "v2ex/latest",
-  "description": "获取 V2EX 最新主题",
+  "description": "获取 V2EX 最新主题列表 (Get V2EX latest topics: id, title, node, author, replies, url)",
   "domain": "www.v2ex.com",
   "args": {},
   "readOnly": true,

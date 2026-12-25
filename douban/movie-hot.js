@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "douban/movie-hot",
-  "description": "Get hot/trending movies or TV shows on Douban by tag",
+  "description": "获取豆瓣热门电影或剧集 (Get Douban hot trending movies or TV shows by tag: title, rating, id, url)",
   "domain": "movie.douban.com",
   "args": {
     "type": {"required": false, "description": "Type: movie (default) or tv"},

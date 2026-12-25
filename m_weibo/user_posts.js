@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "m_weibo/user_posts",
-  "description": "Get a Weibo user's posts from mobile site",
+  "description": "获取微博用户发帖列表（手机版） (Get Weibo mobile user posts timeline: id, text, likes, comments, time)",
   "domain": "m.weibo.cn",
   "args": {
     "uid": {"required": true, "description": "User ID (numeric)"},

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "twitter/bookmarks",
-  "description": "获取 Twitter 书签列表",
+  "description": "获取 Twitter 书签推文列表 (Get Twitter bookmarks list: author, text, likes, retweets, url)",
   "domain": "x.com",
   "args": {
     "count": {"required": false, "description": "Number of bookmarks to return (default 20)"}

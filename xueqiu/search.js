@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "xueqiu/search",
-  "description": "搜索雪球股票（代码或名称）",
+  "description": "搜索雪球股票代码或名称 (Search Xueqiu stocks by symbol or name: code, name, exchange)",
   "domain": "xueqiu.com",
   "args": {
     "query": {"required": true, "description": "搜索关键词，如 茅台、AAPL、腾讯"},

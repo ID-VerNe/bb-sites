@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "linuxdo/topic",
-  "description": "Get a Linux.do topic by id",
+  "description": "获取 Linux.do 主题详情与回复 (Get Linux.do topic details and replies by id: title, author, posts, likes)",
   "domain": "linux.do",
   "args": {
     "id": {"required": true, "description": "Linux.do topic id"},

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "sohu/user_posts",
-  "description": "获取搜狐号用户近期发布文章列表（自动滚动加载，直到满足日期截止或到底）",
+  "description": "获取搜狐号用户近期文章列表 (Get Sohu user recent articles list: title, url, time, views)",
   "domain": "mp.sohu.com",
   "args": {
     "xpt": {"required": true, "description": "用户 xpt 标识（从 URL ?xpt= 参数中提取）"},

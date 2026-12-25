@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "reddit/me",
-  "description": "获取当前 Reddit 登录用户信息",
+  "description": "获取当前登录 Reddit 用户信息 (Get current Reddit logged-in user info: name, karma, created)",
   "domain": "www.reddit.com",
   "args": {},
   "capabilities": ["network"],

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "xueqiu/feed",
-  "description": "获取雪球首页时间线（关注用户的动态）",
+  "description": "获取雪球首页关注动态时间线 (Get Xueqiu home following timeline feed: author, text, stocks, likes, time)",
   "domain": "xueqiu.com",
   "args": {
     "page": {"required": false, "description": "页码，默认 1"},

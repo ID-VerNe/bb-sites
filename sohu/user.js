@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "sohu/user",
-  "description": "获取搜狐号用户资料（头像、名称、简介、粉丝数、关注数）",
+  "description": "获取搜狐号用户资料 (Get Sohu user profile: name, avatar, bio, followers, following)",
   "domain": "mp.sohu.com",
   "args": {
     "xpt": {"required": true, "description": "用户 xpt 标识（从 URL ?xpt= 参数中提取）"}

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "reddit/thread",
-  "description": "获取 Reddit 帖子的完整讨论树",
+  "description": "获取 Reddit 帖子完整讨论树 (Get Reddit thread full discussion tree: title, selftext, score, comments)",
   "domain": "www.reddit.com",
   "args": {
     "url": {"required": true, "description": "Reddit post URL"},

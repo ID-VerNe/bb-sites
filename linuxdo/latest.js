@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "linuxdo/latest",
-  "description": "Get latest topics from Linux.do",
+  "description": "获取 Linux.do 最新主题列表 (Get Linux.do latest topics: id, title, category, replies, url)",
   "domain": "linux.do",
   "args": {
     "count": {"required": false, "description": "Number of items to return (default: 30, max: 50)"}

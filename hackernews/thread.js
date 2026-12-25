@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "hackernews/thread",
-  "description": "获取 Hacker News 帖子的评论树",
+  "description": "获取 Hacker News 帖子及评论树 (Get Hacker News post and comment tree: title, url, points, comments)",
   "domain": "hacker-news.firebaseio.com",
   "startPath": "/v0/topstories.json",
   "args": {

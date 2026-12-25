@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "youtube/search",
-  "description": "Search YouTube videos",
+  "description": "搜索 YouTube 视频 (Search YouTube videos: title, videoId, channel, views, duration, url)",
   "domain": "www.youtube.com",
   "args": {
     "query": {"required": true, "description": "Search query string"},

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "twitter/search",
-  "description": "搜索推文",
+  "description": "搜索 Twitter 推文 (Search Twitter tweets: author, text, likes, retweets, time, url)",
   "domain": "x.com",
   "args": {
     "query": {"required": true, "description": "Search query"},

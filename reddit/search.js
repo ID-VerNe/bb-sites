@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "reddit/search",
-  "description": "搜索 Reddit 帖子",
+  "description": "搜索 Reddit 帖子 (Search Reddit posts: title, subreddit, author, score, comments, url)",
   "domain": "www.reddit.com",
   "args": {
     "query": {"required": true, "description": "Search query"},

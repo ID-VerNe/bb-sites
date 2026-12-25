@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "xiaoyuzhoufm/episode",
-  "description": "获取小宇宙单集详情（播放数、评论数、完整 shownotes、嘉宾、链接）",
+  "description": "获取小宇宙播客单集详情 (Get XiaoyuzhouFM podcast episode details: title, plays, comments, shownotes, guests)",
   "domain": "www.xiaoyuzhoufm.com",
   "args": {
     "eid": {"required": true, "description": "Episode ID (URL 中的 ID)"}

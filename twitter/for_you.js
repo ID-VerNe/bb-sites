@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "twitter/for_you",
-  "description": "获取首页 For You 时间线（过滤广告）",
+  "description": "获取 Twitter For You 推荐时间线 (Get Twitter home For You timeline tweets: author, text, stats, url)",
   "domain": "x.com",
   "args": {
     "count": {"required": false, "description": "Number of tweets (default 20, max 50)"}

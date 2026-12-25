@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "bilibili/trending",
-  "description": "Get Bilibili trending search keywords (hot searches)",
+  "description": "获取 B站热搜关键词榜单 (Get Bilibili trending hot search keywords: keyword, show_name, icon)",
   "domain": "www.bilibili.com",
   "args": {
     "count": {"required": false, "description": "Number of trending items (default: 20, max: 50)"}

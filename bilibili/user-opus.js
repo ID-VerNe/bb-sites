@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "bilibili/user-opus",
-  "description": "获取指定用户的图文动态列表",
+  "description": "获取 B站指定用户的图文动态列表 (Get Bilibili user opus posts list: id, text, images, stats, time)",
   "domain": "www.bilibili.com",
   "args": {
     "mid": {"required": true, "description": "用户 mid (从 space.bilibili.com/<mid> 获取)"},

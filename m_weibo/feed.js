@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "m_weibo/feed",
-  "description": "Get current logged-in Weibo user's friends feed (mobile site)",
+  "description": "获取微博关注好友时间线（手机版） (Get Weibo mobile friends timeline feed: author, text, reposts, comments, likes)",
   "domain": "m.weibo.cn",
   "args": {
     "page": {"required": false, "description": "Page number (default: 1)"}

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "reddit/hot",
-  "description": "获取 subreddit 热门帖子（或 Reddit 首页），解析 old.reddit.com 列表页",
+  "description": "获取 Reddit 热门帖子列表 (Get Reddit or subreddit hot posts: title, subreddit, score, comments, url)",
   "domain": "old.reddit.com",
   "args": {
     "subreddit": {"required": false, "description": "Subreddit name without r/ prefix (omit for front page)"},

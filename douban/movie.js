@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "douban/movie",
-  "description": "Get detailed movie/TV info with rating, cast, and hot reviews from Douban",
+  "description": "获取豆瓣影视详情与热评 (Get Douban movie or TV details: title, rating, director, cast, summary, reviews)",
   "domain": "movie.douban.com",
   "args": {
     "id": {"required": true, "description": "Douban subject ID (e.g. 1292052 for The Shawshank Redemption)"}

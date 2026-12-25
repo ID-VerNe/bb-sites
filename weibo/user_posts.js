@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "weibo/user_posts",
-  "description": "Get a Weibo user's posts (timeline)",
+  "description": "获取微博用户发帖时间线 (Get Weibo user posts timeline: id, text, reposts, comments, likes, time)",
   "domain": "weibo.com",
   "args": {
     "uid": {"required": true, "description": "User ID (numeric)"},

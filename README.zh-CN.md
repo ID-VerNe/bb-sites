@@ -6,7 +6,9 @@
 
 [English](README.md) · [中文](README.zh-CN.md)
 
-> **102 个适配器**，覆盖 **36 个平台** — 持续增长中。
+<!-- BEGIN:CATALOG_SUMMARY -->
+> **144 个适配器**，覆盖 **50 个平台** — 持续增长中。
+<!-- END:CATALOG_SUMMARY -->
 
 ## 快速开始
 
@@ -19,6 +21,7 @@ bb-browser site reddit/thread <url>        # 带参数运行
 
 ## 适配器列表
 
+<!-- BEGIN:CATALOG_TABLES -->
 ### 🔍 搜索引擎
 
 | 平台 | 命令 | 说明 |
@@ -35,57 +38,63 @@ bb-browser site reddit/thread <url>        # 带参数运行
 |------|------|------|
 | BBC | `bbc/news` | BBC 新闻头条（RSS）或搜索 |
 | 路透社 | `reuters/search` | 路透社新闻搜索 |
-| 今日头条 | `toutiao/search`, `toutiao/hot` | 头条搜索、热榜 |
-| 东方财富 | `eastmoney/news` | 财经热点新闻 |
+| 今日头条 | `toutiao/hot`, `toutiao/search` | 头条搜索、热榜 |
+| 36氪 | `36kr/newsflash` | 36氪 7×24 快讯 |
+| 搜狐号 | `sohu/user`, `sohu/user_posts` | 搜狐号用户资料与近期文章 |
 
 ### 💬 社交媒体
 
 | 平台 | 命令 | 说明 |
 |------|------|------|
-| Twitter/X | `twitter/user`, `twitter/thread`, `twitter/search`, `twitter/tweets`, `twitter/notifications` | 用户资料、推文线程、搜索、时间线、通知 |
-| Reddit | `reddit/me`, `reddit/posts`, `reddit/thread`, `reddit/context` | 用户信息、发帖、讨论树、评论链 |
-| 微博 | `weibo/me`, `weibo/hot`, `weibo/feed`, `weibo/user`, `weibo/user_posts`, `weibo/post`, `weibo/comments` | 完整微博支持 — 资料、热搜、时间线、发帖、评论 |
-| 微博 (手机版) | `m_weibo/me`, `m_weibo/hot`, `m_weibo/feed`, `m_weibo/search`, `m_weibo/user`, `m_weibo/user_posts`, `m_weibo/comments` | 移动端优化版 — 基于稳定的 JSON 接口 |
+| Twitter/X | `twitter/bookmarks`, `twitter/chat`, `twitter/following`, `twitter/for_you`, `twitter/notifications`, `twitter/search`, `twitter/thread`, `twitter/tweets`, `twitter/user` | 用户资料、时间线、推文线程、搜索、书签、私信、通知 |
+| Reddit | `reddit/context`, `reddit/hot`, `reddit/me`, `reddit/posts`, `reddit/search`, `reddit/thread` | 用户信息、热门帖子、搜索、发帖列表、讨论树、评论链 |
+| Instagram | `instagram/comment`, `instagram/comments`, `instagram/follow`, `instagram/followers`, `instagram/following`, `instagram/like`, `instagram/messages`, `instagram/notifications`, `instagram/post`, `instagram/profile`, `instagram/search`, `instagram/send-message`, `instagram/thread`, `instagram/unfollow`, `instagram/user-posts` | 用户资料、帖子、评论、点赞、关注、私信、搜索、通知 |
+| 微博 | `weibo/comments`, `weibo/favorites`, `weibo/feed`, `weibo/hot`, `weibo/likes`, `weibo/me`, `weibo/post`, `weibo/user`, `weibo/user_posts` | 完整微博支持 — 资料、热搜、时间线、发帖、评论、点赞、收藏 |
+| 微博 (手机版) | `m_weibo/comments`, `m_weibo/feed`, `m_weibo/hot`, `m_weibo/me`, `m_weibo/search`, `m_weibo/user`, `m_weibo/user_posts` | 移动端优化版 — 基于稳定的 JSON 接口 |
 | 虎扑 | `hupu/hot` | 虎扑步行街热帖 |
 
 ### 💻 技术开发
 
 | 平台 | 命令 | 说明 |
 |------|------|------|
-| GitHub | `github/me`, `github/repo`, `github/issues`, `github/issue-create`, `github/pr-create`, `github/fork` | 用户信息、仓库、Issue、PR、Fork |
-| Hacker News | `hackernews/top`, `hackernews/thread` | 热门文章、帖子 + 评论树 |
+| GitHub | `github/fork`, `github/issue-create`, `github/issues`, `github/me`, `github/pr-create`, `github/repo` | 用户信息、仓库、Issue、PR、Fork |
+| Hacker News | `hackernews/thread`, `hackernews/top` | 热门文章、帖子 + 评论树 |
 | Stack Overflow | `stackoverflow/search` | 搜索问答 |
 | CSDN | `csdn/search` | CSDN 技术文章搜索 |
 | 博客园 | `cnblogs/search` | 博客园技术文章搜索 |
 | npm | `npm/search` | 搜索 npm 包 |
-| PyPI | `pypi/search`, `pypi/package` | 搜索 & 查看 Python 包详情 |
+| PyPI | `pypi/package`, `pypi/search` | 搜索 & 查看 Python 包详情 |
 | arXiv | `arxiv/search` | 搜索学术论文 |
 | Dev.to | `devto/search` | 搜索 Dev.to 文章 |
 | V2EX | `v2ex/hot`, `v2ex/latest`, `v2ex/topic` | 最热/最新主题、主题详情 + 回复 |
+| Linux.do | `linuxdo/hot`, `linuxdo/latest`, `linuxdo/topic` | Linux.do 热门/最新主题与详情 |
+| OpenRouter | `openrouter/model`, `openrouter/models` | AI 模型搜索与供应商价格/性能查询 |
 
 ### 🎬 影音娱乐
 
 | 平台 | 命令 | 说明 |
 |------|------|------|
-| YouTube | `youtube/search`, `youtube/video`, `youtube/comments`, `youtube/channel`, `youtube/feed`, `youtube/transcript` | 搜索、视频详情、评论、频道、Feed、字幕文稿 |
-| B站 | `bilibili/me`, `bilibili/popular`, `bilibili/ranking`, `bilibili/search`, `bilibili/video`, `bilibili/comments`, `bilibili/feed`, `bilibili/history`, `bilibili/trending` | 完整 B站 支持 — 9 个适配器 |
+| YouTube | `youtube/channel`, `youtube/comments`, `youtube/feed`, `youtube/search`, `youtube/transcript`, `youtube/video` | 搜索、视频详情、评论、频道、Feed、字幕文稿 |
+| B站 | `bilibili/comments`, `bilibili/feed`, `bilibili/history`, `bilibili/me`, `bilibili/opus`, `bilibili/popular`, `bilibili/ranking`, `bilibili/search`, `bilibili/trending`, `bilibili/user-opus`, `bilibili/video` | 完整 B站 支持 — 资料、搜索、视频、评论、动态、图文、排行榜 |
 | IMDb | `imdb/search` | IMDb 电影搜索 |
 | Genius | `genius/search` | 歌曲/歌词搜索 |
-| 豆瓣 | `douban/search`, `douban/movie`, `douban/movie-hot`, `douban/movie-top`, `douban/top250`, `douban/comments` | 豆瓣电影 — 搜索、详情、排行、Top 250、短评 |
+| 豆瓣 | `douban/comments`, `douban/movie`, `douban/movie-hot`, `douban/movie-top`, `douban/search`, `douban/top250` | 豆瓣电影 — 搜索、详情、排行、Top 250、短评 |
 | 起点中文网 | `qidian/search` | 小说搜索 |
+| 小宇宙 | `xiaoyuzhoufm/episode`, `xiaoyuzhoufm/podcast` | 小宇宙播客与单集详情 |
 
 ### 💼 求职招聘
 
 | 平台 | 命令 | 说明 |
 |------|------|------|
-| BOSS直聘 | `boss/search`, `boss/detail` | 搜索职位、查看 JD 详情 |
+| BOSS直聘 | `boss/detail`, `boss/search` | 搜索职位、查看 JD 详情 |
 | LinkedIn | `linkedin/profile`, `linkedin/search` | 用户 Profile、帖子搜索 |
 
 ### 💰 财经股票
 
 | 平台 | 命令 | 说明 |
 |------|------|------|
-| 东方财富 | `eastmoney/stock`, `eastmoney/news` | 股票实时行情、财经新闻 |
+| 东方财富 | `eastmoney/news`, `eastmoney/stock` | 股票实时行情、财经新闻 |
+| 雪球 | `xueqiu/feed`, `xueqiu/hot`, `xueqiu/hot-stock`, `xueqiu/search`, `xueqiu/stock`, `xueqiu/watchlist` | 雪球股票行情、搜索、自选股、热门股与动态 |
 | Yahoo Finance | `yahoo-finance/quote` | 美股行情（AAPL, TSLA 等） |
 
 ### 📱 数码科技
@@ -94,13 +103,14 @@ bb-browser site reddit/thread <url>        # 带参数运行
 |------|------|------|
 | GSMArena | `gsmarena/search` | 手机参数搜索 |
 | Product Hunt | `producthunt/today` | 今日热门产品 |
+| 什么值得买 | `smzdm/search` | 什么值得买好价搜索 |
 
 ### 📚 知识百科
 
 | 平台 | 命令 | 说明 |
 |------|------|------|
 | 维基百科 | `wikipedia/search`, `wikipedia/summary` | 搜索、页面摘要 |
-| 知乎 | `zhihu/me`, `zhihu/hot`, `zhihu/question`, `zhihu/search` | 用户信息、热榜、问答、搜索 |
+| 知乎 | `zhihu/hot`, `zhihu/me`, `zhihu/question`, `zhihu/search` | 用户信息、热榜、问答、搜索 |
 | Open Library | `openlibrary/search` | 图书搜索 |
 
 ### 🌐 生活服务
@@ -110,12 +120,13 @@ bb-browser site reddit/thread <url>        # 带参数运行
 | 有道翻译 | `youdao/translate` | 翻译/词典查询 |
 | 携程 | `ctrip/search` | 目的地景点搜索 |
 
-### 🗨️ 即时通讯
+### 🗨️ 社区应用
 
 | 平台 | 命令 | 说明 |
 |------|------|------|
 | 即刻 | `jike/feed`, `jike/search` | 推荐 Feed、搜索动态 |
-| 小红书 | `xiaohongshu/me`, `xiaohongshu/feed`, `xiaohongshu/search`, `xiaohongshu/note`, `xiaohongshu/comments`, `xiaohongshu/user_posts` | 完整小红书支持，基于 Pinia Store Actions |
+| 小红书 | `xiaohongshu/comments`, `xiaohongshu/feed`, `xiaohongshu/me`, `xiaohongshu/note`, `xiaohongshu/search`, `xiaohongshu/user_posts` | 完整小红书支持 — 资料、首页流、搜索、笔记详情、评论、用户笔记 |
+<!-- END:CATALOG_TABLES -->
 
 > 所有小红书适配器使用 **Pinia Store Actions** — 调用页面自己的 Vue store 函数，走完整的签名 + 拦截器链路。零逆向。
 
@@ -221,6 +232,6 @@ bb-browser site github/pr-create ID-VerNe/bb-sites --title "feat(mysite): 添加
     ├── douban/
     ├── xiaohongshu/
     ├── google/
-    ├── ...          # 35 个平台目录
+    ├── ...          # 50 个平台目录
     └── qidian/
 ```

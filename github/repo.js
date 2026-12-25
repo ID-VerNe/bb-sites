@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "github/repo",
-  "description": "获取 GitHub 仓库信息",
+  "description": "获取 GitHub 仓库详情 (Get GitHub repository details: full_name, description, stars, forks, language)",
   "domain": "github.com",
   "args": {
     "repo": {"required": true, "description": "owner/repo format (e.g. ID-VerNe/bb-browser)"}

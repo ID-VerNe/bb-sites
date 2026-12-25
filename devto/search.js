@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "devto/search",
-  "description": "Search Dev.to articles by keyword",
+  "description": "搜索 Dev.to 技术文章 (Search Dev.to articles by keyword: title, author, tags, reactions, url)",
   "domain": "dev.to",
   "args": {
     "query": { "required": true, "description": "Search keyword or phrase" },

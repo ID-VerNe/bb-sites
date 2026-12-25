@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "reddit/context",
-  "description": "获取评论的 ancestor chain（从根帖到目标评论的完整路径）",
+  "description": "获取 Reddit 评论的祖先上下文链 (Get Reddit comment ancestor chain from root post to target comment: author, body, score)",
   "domain": "www.reddit.com",
   "args": {
     "url": {"required": true, "description": "Reddit comment URL；也可直接传评论 fullname（t1_xxx），此时需同时传 post"},

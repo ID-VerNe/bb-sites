@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "qidian/search",
-  "description": "起点中文网小说搜索",
+  "description": "搜索起点中文网小说 (Search Qidian Chinese web novels: title, author, category, status, url)",
   "domain": "www.qidian.com",
   "args": {
     "query": {"required": true, "description": "Search keyword (e.g. 仙侠, 系统流)"},

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "twitter/notifications",
-  "description": "获取 Twitter 通知（点赞、转发、回复、关注等）",
+  "description": "获取 Twitter 通知消息 (Get Twitter notifications: type, actors, text, time)",
   "domain": "x.com",
   "args": {
     "count": {"required": false, "description": "Number of notifications (default 20, max 50)"}

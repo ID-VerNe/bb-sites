@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "xueqiu/stock",
-  "description": "获取雪球股票实时行情",
+  "description": "获取雪球股票实时行情 (Get Xueqiu stock real-time quote: symbol, name, current, percent, market_cap)",
   "domain": "xueqiu.com",
   "args": {
     "symbol": {"required": true, "description": "股票代码，如 SH600519、SZ000858、AAPL、00700"}

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "github/me",
-  "description": "获取当前 GitHub 登录用户信息",
+  "description": "获取当前登录 GitHub 用户信息 (Get current GitHub logged-in user info: login, name, repos, followers)",
   "domain": "github.com",
   "args": {},
   "capabilities": ["network"],

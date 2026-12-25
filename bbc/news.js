@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "bbc/news",
-  "description": "BBC News headlines (RSS) or search",
+  "description": "获取 BBC 新闻头条或搜索新闻 (Get BBC News headlines via RSS or search: title, summary, link, pubDate)",
   "domain": "www.bbc.com",
   "args": {
     "query": {"required": false, "description": "Search query. If omitted, returns top headlines from RSS feed"},

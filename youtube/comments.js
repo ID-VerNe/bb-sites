@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "youtube/comments",
-  "description": "Get comments for a YouTube video",
+  "description": "获取 YouTube 视频评论列表 (Get YouTube video comments: author, text, likes, replies, time)",
   "domain": "www.youtube.com",
   "args": {
     "id": {"required": false, "description": "Video ID (defaults to current page video)"},

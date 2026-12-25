@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "openrouter/models",
-  "description": "搜索 OpenRouter 模型（价格、context length）",
+  "description": "搜索 OpenRouter 模型列表 (Search OpenRouter models: id, name, pricing, context_length)",
   "domain": "openrouter.ai",
   "args": {
     "query": {"required": true, "description": "搜索关键词，匹配模型 ID 或名称"}

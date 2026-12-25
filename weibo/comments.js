@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "weibo/comments",
-  "description": "Get comments on a Weibo post",
+  "description": "获取微博帖子评论列表 (Get Weibo post comments: author, text, likes, time)",
   "domain": "weibo.com",
   "args": {
     "id": {"required": true, "description": "Post ID (numeric idstr)"},

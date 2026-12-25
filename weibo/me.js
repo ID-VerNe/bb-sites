@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "weibo/me",
-  "description": "Get current logged-in Weibo user info",
+  "description": "获取当前登录微博用户信息 (Get current Weibo logged-in user info: id, screen_name, followers, following)",
   "domain": "weibo.com",
   "args": {},
   "capabilities": ["network"],

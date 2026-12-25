@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "twitter/tweets",
-  "description": "获取用户最近的推文（时间线）",
+  "description": "获取 Twitter 用户近期推文时间线 (Get Twitter user recent tweets timeline: id, text, likes, retweets, time)",
   "domain": "x.com",
   "args": {
     "screen_name": {"required": true, "description": "Twitter handle (without @)"},
