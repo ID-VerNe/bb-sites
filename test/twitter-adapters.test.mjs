@@ -1,0 +1,751 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+
+// VM mock tests for twitter/_helper.js and all nine twitter/*.js adapters.
+// Run: node --test test/twitter-adapters.test.mjs
+
+const ADAPTER_NAMES = [
+  "bookmarks",
+  "chat",
+  "following",
+  "for_you",
+  "notifications",
+  "search",
+  "thread",
+  "tweets",
+  "user"
+];
+
+const EXPECTED_DECODED_BEARER =
+  "AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs=1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA";
+
+function expectedHeaders(ct0, extra = {}) {
+  return {
+    Authorization: "Bearer " + EXPECTED_DECODED_BEARER,
+    "X-Csrf-Token": ct0,
+    "X-Twitter-Auth-Type": "OAuth2Session",
+    "X-Twitter-Active-User": "yes",
+    ...extra
+  };
+}
+
+function plain(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function jsonResponse(body, ok = true, status = 200) {
+  return {
+    ok,
+    status,
+    json: async () => body,
+    text: async () => JSON.stringify(body)
+  };
+}
+
+async function readTwitterFile(filename) {
+  return readFile(new URL("../twitter/" + filename, import.meta.url), "utf8");
+}
+
+function parseMetaAndBody(source, filename) {
+  const match = source.match(/^\/\*\s*@meta\s*\n([\s\S]*?)\n\*\/\s*\n([\s\S]*)$/);
+  assert.ok(match, `${filename} must start with /* @meta ... */`);
+  const meta = JSON.parse(match[1]);
+  const body = match[2].trim();
+  return { meta, body };
+}
+
+async function loadTwitterAdapter(name, options = {}) {
+  const helperSrc = await readTwitterFile("_helper.js");
+  const adapterSrc = await readTwitterFile(name + ".js");
+  const { body } = parseMetaAndBody(adapterSrc, `twitter/${name}.js`);
+
+  const cookie = options.cookie !== undefined ? options.cookie : "ct0=test_ct0_token; auth_token=abc";
+  const pathname = options.pathname || "/home";
+  const webpackModules = options.webpackModules || null;
+
+  const doc = {
+    cookie,
+    querySelector: options.querySelector || (() => null),
+    querySelectorAll: options.querySelectorAll || (() => [])
+  };
+
+  const win = {
+    location: { pathname },
+    ...(webpackModules
+      ? {
+          webpackChunk_twitter_responsive_web: {
+            push(chunk) {
+              const cb = chunk[2];
+              cb({ m: webpackModules });
+            }
+          }
+        }
+      : {})
+  };
+
+  const contextObj = {
+    document: doc,
+    window: win,
+    fetch: options.fetch || (async () => { throw new Error("unexpected fetch"); }),
+    performance: options.performance || { getEntriesByType: () => [] },
+    URL,
+    URLSearchParams,
+    console,
+    setTimeout: options.setTimeout || ((fn) => { fn(); return 0; }),
+    atob: globalThis.atob,
+    globalThis: {}
+  };
+
+  const context = vm.createContext(contextObj);
+  vm.runInContext(helperSrc, context, { filename: "twitter/_helper.js" });
+
+  if (options.onContextReady) {
+    options.onContextReady(context);
+  }
+
+  const adapterFn = vm.runInContext("(" + body + ")", context, { filename: `twitter/${name}.js` });
+  assert.equal(typeof adapterFn, "function");
+  return { adapter: adapterFn, context };
+}
+
+test("all twitter adapters pass @meta JSON parsing and vm.Script / new Function syntax validation", async () => {
+  const helperSrc = await readTwitterFile("_helper.js");
+  assert.doesNotThrow(() => new vm.Script(helperSrc, { filename: "twitter/_helper.js" }));
+
+  for (const name of ADAPTER_NAMES) {
+    const src = await readTwitterFile(name + ".js");
+    const { meta, body } = parseMetaAndBody(src, `twitter/${name}.js`);
+
+    assert.equal(meta.name, `twitter/${name}`);
+    assert.equal(typeof meta.description, "string");
+    assert.equal(meta.domain, "x.com");
+    assert.equal(typeof meta.args, "object");
+    assert.equal(typeof meta.readOnly, "boolean");
+    assert.equal(typeof meta.example, "string");
+
+    assert.doesNotThrow(
+      () => new Function("return (" + body + ")"),
+      `new Function syntax check failed for twitter/${name}.js`
+    );
+    assert.doesNotThrow(
+      () => new vm.Script("(" + body + ")", { filename: `twitter/${name}.js` }),
+      `vm.Script syntax check failed for twitter/${name}.js`
+    );
+
+    // No inline bearer token strings in any adapter
+    assert.doesNotMatch(
+      src,
+      /AAAAAAAAAAAAAAAAAAAAANRILg/,
+      `twitter/${name}.js should not contain inline bearer token`
+    );
+  }
+
+  // No local findGraphQLQueryId in following.js or for_you.js
+  for (const timelineName of ["following", "for_you"]) {
+    const src = await readTwitterFile(timelineName + ".js");
+    assert.doesNotMatch(
+      src,
+      /function\s+findGraphQLQueryId\b/,
+      `twitter/${timelineName}.js must not redefine findGraphQLQueryId`
+    );
+  }
+});
+
+function makeTimelinePayload() {
+  return {
+    data: {
+      home: {
+        home_timeline_urt: {
+          instructions: [
+            {
+              entries: [
+                // 1. Promoted tweet (must be filtered out)
+                {
+                  content: {
+                    itemContent: {
+                      promotedMetadata: { impressionId: "ad-1" },
+                      tweet_results: {
+                        result: {
+                          rest_id: "999",
+                          legacy: { full_text: "Buy this ad", favorite_count: 1, retweet_count: 0 },
+                          core: { user_results: { result: { legacy: { screen_name: "advertiser", name: "Ad" } } } }
+                        }
+                      }
+                    }
+                  }
+                },
+                // 2. Regular tweet with note_tweet and socialContext
+                {
+                  content: {
+                    itemContent: {
+                      socialContext: { text: "Alice liked" },
+                      tweet_results: {
+                        result: {
+                          rest_id: "101",
+                          note_tweet: { note_tweet_results: { result: { text: "Full longform note text" } } },
+                          legacy: {
+                            full_text: "Truncated...",
+                            favorite_count: 42,
+                            retweet_count: 7,
+                            created_at: "Wed Dec 16 03:14:50 +0000 2026"
+                          },
+                          core: {
+                            user_results: {
+                              result: { legacy: { screen_name: "alice", name: "Alice" } }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                // 3. Retweet
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          rest_id: "102",
+                          legacy: {
+                            created_at: "Wed Dec 16 04:00:00 +0000 2026",
+                            retweeted_status_result: {
+                              result: {
+                                tweet: {
+                                  legacy: { full_text: "Original RT content", favorite_count: 100, retweet_count: 25 },
+                                  core: {
+                                    user_results: {
+                                      result: { core: { screen_name: "orig_author" } }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          core: {
+                            user_results: {
+                              result: { legacy: { screen_name: "bob" } }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                // 4. Conversation module with reply + promoted item inside module
+                {
+                  content: {
+                    items: [
+                      {
+                        item: {
+                          itemContent: {
+                            promotedMetadata: { impressionId: "ad-2" },
+                            tweet_results: { result: { rest_id: "998", legacy: { full_text: "Module ad" } } }
+                          }
+                        }
+                      },
+                      {
+                        item: {
+                          itemContent: {
+                            tweet_results: {
+                              result: {
+                                tweet: {
+                                  rest_id: "103",
+                                  legacy: {
+                                    full_text: "A reply inside conversation module",
+                                    favorite_count: 3,
+                                    retweet_count: 1,
+                                    in_reply_to_status_id_str: "101",
+                                    created_at: "Wed Dec 16 05:00:00 +0000 2026"
+                                  },
+                                  core: {
+                                    user_results: {
+                                      result: { core: { screen_name: "carol", name: "Carol" } }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  };
+}
+
+for (const cfg of [
+  { name: "following", operation: "HomeLatestTimeline", fallbackId: "DiTkXJgLqBBxCs7zaYsbtA", dynamicId: "DynFollowingId123" },
+  { name: "for_you", operation: "HomeTimeline", fallbackId: "HJFjzBgCs16TqxewQOeLNg", dynamicId: "DynForYouId456" }
+]) {
+  test(`twitter/${cfg.name} parses tweets, retweets, replies, conversation modules, and filters ads`, async () => {
+    const requests = [];
+    const { adapter } = await loadTwitterAdapter(cfg.name, {
+      fetch: async (url, init) => {
+        requests.push({ url, init });
+        return jsonResponse(makeTimelinePayload());
+      }
+    });
+
+    const result = plain(await adapter({ count: "999" }));
+    assert.equal(requests.length, 1);
+    assert.ok(requests[0].url.startsWith(`/i/api/graphql/${cfg.fallbackId}/${cfg.operation}?`));
+    assert.equal(requests[0].init.credentials, "include");
+    assert.deepEqual(plain(requests[0].init.headers), expectedHeaders("test_ct0_token"));
+
+    const varsMatch = requests[0].url.match(/variables=([^&]+)/);
+    assert.equal(JSON.parse(decodeURIComponent(varsMatch[1])).count, 50);
+
+    assert.equal(result.count, 3);
+    assert.deepEqual(result.tweets, [
+      {
+        id: "101",
+        type: "tweet",
+        author: "alice",
+        name: "Alice",
+        url: "https://x.com/alice/status/101",
+        text: "Full longform note text",
+        likes: 42,
+        retweets: 7,
+        created_at: "Wed Dec 16 03:14:50 +0000 2026",
+        source: "Alice liked"
+      },
+      {
+        id: "102",
+        type: "retweet",
+        author: "bob",
+        url: "https://x.com/bob/status/102",
+        rt_author: "orig_author",
+        text: "Original RT content",
+        likes: 100,
+        retweets: 25,
+        created_at: "Wed Dec 16 04:00:00 +0000 2026"
+      },
+      {
+        id: "103",
+        type: "reply",
+        author: "carol",
+        name: "Carol",
+        url: "https://x.com/carol/status/103",
+        text: "A reply inside conversation module",
+        likes: 3,
+        retweets: 1,
+        in_reply_to: "101",
+        created_at: "Wed Dec 16 05:00:00 +0000 2026"
+      }
+    ]);
+  });
+
+  test(`twitter/${cfg.name} uses shared findGraphQLQueryId from webpack when available`, async () => {
+    let seenUrl = "";
+    const { adapter } = await loadTwitterAdapter(cfg.name, {
+      webpackModules: {
+        1: new Function(`return {queryId:"${cfg.dynamicId}",operationName:"${cfg.operation}"};`)
+      },
+      fetch: async (url) => {
+        seenUrl = url;
+        return jsonResponse({ data: { home: { home_timeline_urt: { instructions: [] } } } });
+      }
+    });
+
+    const result = plain(await adapter({}));
+    assert.ok(seenUrl.startsWith(`/i/api/graphql/${cfg.dynamicId}/${cfg.operation}?`));
+    assert.deepEqual(result, { count: 0, tweets: [] });
+  });
+
+  test(`twitter/${cfg.name} handles missing ct0 cookie and HTTP errors`, async () => {
+    const { adapter: noCookieAdapter } = await loadTwitterAdapter(cfg.name, { cookie: "" });
+    assert.deepEqual(plain(await noCookieAdapter({})), {
+      error: "No ct0 cookie",
+      hint: "Please log in to https://x.com first."
+    });
+
+    const { adapter: errAdapter } = await loadTwitterAdapter(cfg.name, {
+      fetch: async () => jsonResponse({}, false, 404)
+    });
+    assert.deepEqual(plain(await errAdapter({})), {
+      error: "HTTP 404",
+      hint: "queryId may have changed"
+    });
+  });
+}
+
+test("twitter/chat validates ct0 early before DOM scraping and only builds API headers in fallback path", async () => {
+  // Missing conversation_id checked before ct0
+  const { adapter: missingArg } = await loadTwitterAdapter("chat", { cookie: "" });
+  assert.deepEqual(plain(await missingArg({})), {
+    error: "Missing argument: conversation_id",
+    hint: "Provide conversation ID from URL, e.g. 115897222-2741527221"
+  });
+
+  // Missing ct0 fails early even when on conversation page
+  const { adapter: missingCt0 } = await loadTwitterAdapter("chat", {
+    cookie: "",
+    pathname: "/i/chat/111-222"
+  });
+  assert.deepEqual(plain(await missingCt0({ conversation_id: "111-222" })), {
+    error: "No ct0 cookie",
+    hint: "Not logged into x.com. Open x.com and log in first."
+  });
+
+  // DOM path succeeds without calling buildTwitterHeaders or fetch
+  let headerBuilderCalls = 0;
+  const fakeMsgEl = {
+    dataset: { testid: "message-text-req1" },
+    innerText: "Hello E2E 04:4904:49",
+    closest: () => null,
+    parentElement: null
+  };
+  const fakeMsgList = {
+    querySelector: (sel) => (sel === 'a[href^="/"]' ? { getAttribute: () => "/alice" } : null),
+    firstElementChild: null
+  };
+  const { adapter: domAdapter } = await loadTwitterAdapter("chat", {
+    pathname: "/i/chat/111-222",
+    querySelector: (sel) => {
+      if (sel === '[data-testid="dm-message-list"]') return fakeMsgList;
+      if (sel === '[data-testid="dm-conversation-header"]') return { textContent: "Alice", querySelector: () => null };
+      return null;
+    },
+    querySelectorAll: (sel) => (sel === '[data-testid^="message-text-"]' ? [fakeMsgEl] : []),
+    onContextReady(ctx) {
+      const orig = ctx.buildTwitterHeaders;
+      ctx.buildTwitterHeaders = (...a) => {
+        headerBuilderCalls++;
+        return orig(...a);
+      };
+    }
+  });
+
+  const domResult = plain(await domAdapter({ conversation_id: "111-222" }));
+  assert.equal(headerBuilderCalls, 0);
+  assert.deepEqual(domResult, {
+    conversation_id: "111-222",
+    participant: { name: "Alice", screen_name: "alice" },
+    encrypted: true,
+    count: 1,
+    messages: [{ request_id: "req1", text: "Hello E2E", sender: "self" }]
+  });
+
+  // API fallback path builds headers and fetches conversation JSON
+  let seenHeaders = null;
+  const { adapter: apiAdapter } = await loadTwitterAdapter("chat", {
+    pathname: "/home",
+    fetch: async (url, init) => {
+      assert.match(url, /^\/i\/api\/1\.1\/dm\/conversation\/111-222\.json\?/);
+      seenHeaders = plain(init.headers);
+      return jsonResponse({
+        conversation_timeline: {
+          users: { "1": { name: "Alice", screen_name: "alice" } },
+          entries: [
+            {
+              message: {
+                id: "m1",
+                message_data: { sender_id: "1", text: "Hi via API", time: "1700000000000" }
+              }
+            }
+          ]
+        }
+      });
+    }
+  });
+
+  const apiResult = plain(await apiAdapter({ conversation_id: "111-222" }));
+  assert.deepEqual(seenHeaders, expectedHeaders("test_ct0_token"));
+  assert.equal(apiResult.count, 1);
+  assert.equal(apiResult.messages[0].text, "Hi via API");
+});
+
+test("twitter/search preserves X-Twitter-Client-Language header and parses SearchByRawQuery", async () => {
+  const { adapter: noArg } = await loadTwitterAdapter("search", { cookie: "" });
+  assert.deepEqual(plain(await noArg({})), {
+    error: "Missing argument: query",
+    hint: "Provide a search query"
+  });
+
+  const { adapter: noCt0 } = await loadTwitterAdapter("search", { cookie: "" });
+  assert.deepEqual(plain(await noCt0({ query: "claude" })), {
+    error: "No ct0 cookie",
+    hint: "Please log in to https://x.com first."
+  });
+
+  let seenHeaders = null;
+  const { adapter } = await loadTwitterAdapter("search", {
+    fetch: async (url, init) => {
+      assert.match(url, /^https:\/\/api\.x\.com\/graphql\/r366Do04o3UcgDhSGjgmOg\/SearchByRawQuery\?/);
+      seenHeaders = plain(init.headers);
+      return jsonResponse({
+        data: {
+          search_by_raw_query: {
+            search_timeline: {
+              timeline: {
+                instructions: [
+                  {
+                    entries: [
+                      {
+                        content: {
+                          itemContent: {
+                            tweet_results: {
+                              result: {
+                                rest_id: "555",
+                                core: { user_results: { result: { core: { screen_name: "dev", name: "Dev" } } } },
+                                details: { full_text: "hello search", created_at_ms: 1797390890000 },
+                                counts: { favorite_count: 5, retweet_count: 2 }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      });
+    }
+  });
+
+  const result = plain(await adapter({ query: "claude", count: "5" }));
+  assert.deepEqual(
+    seenHeaders,
+    expectedHeaders("test_ct0_token", { "X-Twitter-Client-Language": "zh-cn" })
+  );
+  assert.equal(result.query, "claude");
+  assert.equal(result.product, "Latest");
+  assert.equal(result.count, 1);
+  assert.equal(result.tweets[0].id, "555");
+  assert.equal(result.tweets[0].text, "hello search");
+});
+
+test("remaining adapters preserve exact missing-ct0 hints, headers, and output shapes", async () => {
+  const cases = [
+    {
+      name: "bookmarks",
+      args: {},
+      missingHint: "Not logged into x.com. Open x.com and log in first.",
+      mockResponse: {
+        data: {
+          bookmark_timeline_v2: {
+            timeline: {
+              instructions: [
+                {
+                  entries: [
+                    {
+                      content: {
+                        itemContent: {
+                          tweet_results: {
+                            result: {
+                              rest_id: "b1",
+                              legacy: { full_text: "bookmarked", favorite_count: 1, retweet_count: 0 },
+                              core: { user_results: { result: { legacy: { screen_name: "bm_user", name: "BM" } } } }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      assertResult(res) {
+        assert.equal(res.count, 1);
+        assert.equal(res.tweets[0].id, "b1");
+      }
+    },
+    {
+      name: "notifications",
+      args: {},
+      missingHint: "Please log in to https://x.com first.",
+      mockResponse: {
+        data: {
+          viewer_v2: {
+            user_results: {
+              result: {
+                notification_timeline: {
+                  timeline: {
+                    instructions: [
+                      {
+                        type: "TimelineAddEntries",
+                        entries: [
+                          {
+                            content: {
+                              itemContent: {
+                                __typename: "TimelineNotification",
+                                id: "n1",
+                                notification_icon: "heart_icon",
+                                rich_message: { text: "Alice liked your post", entities: [] },
+                                notification_url: { url: "https://x.com/i/status/1" }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      assertResult(res) {
+        assert.equal(res.count, 1);
+        assert.equal(res.notifications[0].id, "n1");
+        assert.equal(res.notifications[0].icon, "like");
+      }
+    },
+    {
+      name: "thread",
+      args: { tweet_id: "12345" },
+      missingHint: "Not logged into x.com",
+      mockResponse: {
+        data: {
+          threaded_conversation_with_injections_v2: {
+            instructions: [
+              {
+                entries: [
+                  {
+                    content: {
+                      itemContent: {
+                        tweet_results: {
+                          result: {
+                            rest_id: "12345",
+                            legacy: { full_text: "root tweet", favorite_count: 9, retweet_count: 1 },
+                            core: { user_results: { result: { legacy: { screen_name: "op" } } } }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      assertResult(res) {
+        assert.equal(res.tweet_id, "12345");
+        assert.equal(res.count, 1);
+        assert.equal(res.tweets[0].text, "root tweet");
+      }
+    },
+    {
+      name: "user",
+      args: { screen_name: "yan5xu" },
+      missingHint: "Not logged into x.com. Open x.com and log in first.",
+      mockResponse: {
+        data: {
+          user: {
+            result: {
+              rest_id: "u1",
+              is_blue_verified: true,
+              legacy: {
+                name: "Yan",
+                screen_name: "yan5xu",
+                description: "bio",
+                followers_count: 10,
+                friends_count: 5,
+                statuses_count: 20
+              }
+            }
+          }
+        }
+      },
+      assertResult(res) {
+        assert.equal(res.id, "u1");
+        assert.equal(res.screen_name, "yan5xu");
+        assert.equal(res.verified, true);
+      }
+    }
+  ];
+
+  for (const c of cases) {
+    const { adapter: noCt0 } = await loadTwitterAdapter(c.name, { cookie: "" });
+    assert.deepEqual(plain(await noCt0(c.args)), {
+      error: "No ct0 cookie",
+      hint: c.missingHint
+    });
+
+    let seenHeaders = null;
+    const { adapter } = await loadTwitterAdapter(c.name, {
+      fetch: async (_url, init) => {
+        seenHeaders = plain(init.headers);
+        return jsonResponse(c.mockResponse);
+      }
+    });
+    const res = plain(await adapter(c.args));
+    assert.deepEqual(seenHeaders, expectedHeaders("test_ct0_token"));
+    c.assertResult(res);
+  }
+
+  // twitter/tweets makes two GraphQL calls (UserByScreenName + UserTweets)
+  const { adapter: tweetsNoCt0 } = await loadTwitterAdapter("tweets", { cookie: "" });
+  assert.deepEqual(plain(await tweetsNoCt0({ screen_name: "plantegg" })), {
+    error: "No ct0 cookie",
+    hint: "Please log in to https://x.com first."
+  });
+
+  const tweetHeaders = [];
+  const { adapter: tweetsAdapter } = await loadTwitterAdapter("tweets", {
+    fetch: async (url, init) => {
+      tweetHeaders.push(plain(init.headers));
+      if (url.includes("/UserByScreenName?")) {
+        return jsonResponse({ data: { user: { result: { rest_id: "u42" } } } });
+      }
+      if (url.includes("/UserTweets?")) {
+        return jsonResponse({
+          data: {
+            user: {
+              result: {
+                timeline_v2: {
+                  timeline: {
+                    instructions: [
+                      {
+                        entries: [
+                          {
+                            content: {
+                              itemContent: {
+                                tweet_results: {
+                                  result: {
+                                    rest_id: "t1",
+                                    legacy: { full_text: "user tweet", favorite_count: 2, retweet_count: 0 },
+                                    core: { user_results: { result: { legacy: { screen_name: "plantegg" } } } }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        });
+      }
+      throw new Error("unexpected url: " + url);
+    }
+  });
+  const tweetsRes = plain(await tweetsAdapter({ screen_name: "plantegg" }));
+  assert.equal(tweetHeaders.length, 2);
+  assert.deepEqual(tweetHeaders[0], expectedHeaders("test_ct0_token"));
+  assert.deepEqual(tweetHeaders[1], expectedHeaders("test_ct0_token"));
+  assert.equal(tweetsRes.user_id, "u42");
+  assert.equal(tweetsRes.count, 1);
+  assert.equal(tweetsRes.tweets[0].text, "user tweet");
+});

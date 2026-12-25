@@ -14,10 +14,9 @@
 
 async function(args) {
   if (!args.tweet_id) return {error: 'Missing argument: tweet_id', hint: 'Provide a tweet ID or URL'};
-  const ct0 = document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith('ct0='))?.split('=')[1];
-  if (!ct0) return {error: 'No ct0 cookie', hint: 'Not logged into x.com'};
-  const bearer = decodeURIComponent('AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA');
-  const _h = {'Authorization':'Bearer '+bearer, 'X-Csrf-Token':ct0, 'X-Twitter-Auth-Type':'OAuth2Session', 'X-Twitter-Active-User':'yes'};
+  const auth = getTwitterAuth({missingCookieHint: 'Not logged into x.com'});
+  if (auth.error) return auth.error;
+  const _h = auth.headers;
 
   let tweetId = args.tweet_id;
   const urlMatch = tweetId.match(/\/status\/(\d+)/);

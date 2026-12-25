@@ -16,8 +16,9 @@
 
 async function(args) {
   if (!args.query) return {error: 'Missing argument: query', hint: 'Provide a search query'};
-  const ct0 = document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith('ct0='))?.split('=')[1];
-  if (!ct0) return {error: 'No ct0 cookie', hint: 'Please log in to https://x.com first.'};
+  const auth = getTwitterAuth({extraHeaders: {'X-Twitter-Client-Language': 'zh-cn'}});
+  if (auth.error) return auth.error;
+  const headers = auth.headers;
 
   // x.com 2026-12 起前端换成新的 x-web 客户端（Relay + 持久化查询），
   // 老的 x.com/i/api/graphql/<queryId>/SearchTimeline 已下线（404），改走 api.x.com/graphql。
@@ -28,13 +29,6 @@ async function(args) {
   const FALLBACK_QUERY_ID = 'r366Do04o3UcgDhSGjgmOg';
   const API_BASE = 'https://api.x.com/graphql/';
   const PAGE_SIZE = 20;
-
-  const bearer = 'AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA';
-  const headers = {
-    'Authorization': 'Bearer ' + bearer, 'X-Csrf-Token': ct0,
-    'X-Twitter-Auth-Type': 'OAuth2Session', 'X-Twitter-Active-User': 'yes',
-    'X-Twitter-Client-Language': 'zh-cn'
-  };
 
   // 新客户端把 feature flag 作为 `__relay_internal__pv__*` 变量内联进 variables，
   // 缺字段服务端会以 "missing variable" 拒绝，所以原样带上（取值取自同一时刻页面的实际请求）。
