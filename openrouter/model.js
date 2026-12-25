@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "openrouter/model",
-  "description": "查询 OpenRouter 模型详情（价格 + 各 provider 性能数据）",
+  "description": "查询 OpenRouter 模型详情与供应商性能 (Get OpenRouter model details: pricing, context_length, providers, latency)",
   "domain": "openrouter.ai",
   "args": {
     "id": {"required": true, "description": "模型 ID（如 minimax/minimax-m2.7）"}

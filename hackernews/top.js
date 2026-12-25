@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "hackernews/top",
-  "description": "获取 Hacker News 当前热门帖子",
+  "description": "获取 Hacker News 热门帖子列表 (Get Hacker News top stories: rank, title, url, points, author, comments)",
   "domain": "hacker-news.firebaseio.com",
   "startPath": "/v0/topstories.json",
   "args": {

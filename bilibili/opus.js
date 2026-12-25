@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "bilibili/opus",
-  "description": "获取 Bilibili 单篇图文动态的详细内容",
+  "description": "获取 B站单篇图文动态详情 (Get Bilibili single opus post details: author, title, content, images, stats)",
   "domain": "www.bilibili.com",
   "args": {
     "id": {"required": true, "description": "Opus ID (from URL: bilibili.com/opus/<id>)"}

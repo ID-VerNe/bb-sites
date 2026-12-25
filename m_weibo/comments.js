@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "m_weibo/comments",
-  "description": "Get comments for a Weibo post (mobile site)",
+  "description": "获取微博帖子评论列表（手机版） (Get Weibo mobile post comments: author, text, likes, time)",
   "domain": "m.weibo.cn",
   "args": {
     "id": {"required": true, "description": "Post ID (mid)"},

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "douban/comments",
-  "description": "Get short reviews/comments for a Douban movie or TV show",
+  "description": "获取豆瓣影视短评列表 (Get Douban movie or TV short reviews and comments: author, rating, content, votes)",
   "domain": "movie.douban.com",
   "args": {
     "id": {"required": true, "description": "Douban subject ID (e.g. 1292052)"},

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "twitter/user",
-  "description": "获取 Twitter 用户 profile",
+  "description": "获取 Twitter 用户资料 (Get Twitter user profile: name, screen_name, bio, followers, following)",
   "domain": "x.com",
   "args": {
     "screen_name": {"required": true, "description": "Twitter handle (without @)"}

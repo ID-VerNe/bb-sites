@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "pypi/package",
-  "description": "获取 Python 包详情",
+  "description": "获取 PyPI Python 包详情 (Get PyPI Python package details: name, version, summary, license, urls)",
   "domain": "pypi.org",
   "args": {
     "name": "包名"

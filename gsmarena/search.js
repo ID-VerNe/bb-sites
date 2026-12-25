@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "gsmarena/search",
-  "description": "GSMArena 手机搜索",
+  "description": "搜索 GSMArena 手机型号与参数 (Search GSMArena phones and specs: name, url, thumbnail)",
   "domain": "www.gsmarena.com",
   "args": {
     "query": {"required": true, "description": "Phone name to search (e.g. iPhone 16, Galaxy S25)"},

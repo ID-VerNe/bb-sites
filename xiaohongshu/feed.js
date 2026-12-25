@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "xiaohongshu/feed",
-  "description": "Get Xiaohongshu home feed",
+  "description": "获取小红书首页推荐笔记流 (Get Xiaohongshu home feed notes: note_id, title, author, likes, xsec_token)",
   "domain": "www.xiaohongshu.com",
   "args": {},
   "capabilities": ["network"],

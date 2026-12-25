@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "github/pr-create",
-  "description": "Create a GitHub pull request",
+  "description": "创建 GitHub Pull Request (Create a GitHub pull request)",
   "domain": "github.com",
   "args": {
     "repo": {"required": true, "description": "Target repo (owner/repo)"},

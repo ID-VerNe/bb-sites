@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "boss/detail",
-  "description": "获取 BOSS直聘职位详情（JD、公司信息）",
+  "description": "获取 BOSS直聘职位详情 (Get BOSS Zhipin job details: title, salary, company, description, requirements)",
   "domain": "www.zhipin.com",
   "args": {
     "securityId": {"required": true, "description": "Job securityId (from boss/search results)"}

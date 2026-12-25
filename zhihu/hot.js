@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "zhihu/hot",
-  "description": "Get Zhihu hot list (trending topics)",
+  "description": "获取知乎热榜话题列表 (Get Zhihu hot list trending topics: rank, title, excerpt, hot_value, url)",
   "domain": "www.zhihu.com",
   "args": {
     "count": {"required": false, "description": "Number of items to return (default: 20, max: 50)"}

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "github/issues",
-  "description": "获取 GitHub 仓库的 issue 列表",
+  "description": "获取 GitHub 仓库 Issue 列表 (Get GitHub repository issues list: number, title, state, author, labels)",
   "domain": "github.com",
   "args": {
     "repo": {"required": true, "description": "owner/repo format"},

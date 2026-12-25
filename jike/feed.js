@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "jike/feed",
-  "description": "获取即刻推荐 Feed",
+  "description": "获取即刻推荐动态流 (Get Jike recommended feed: author, content, topic, likes, comments)",
   "domain": "web.okjike.com",
   "args": {
     "count": {"required": false, "description": "Number of posts (default 20)"}

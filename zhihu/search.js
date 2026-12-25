@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "zhihu/search",
-  "description": "Search Zhihu for questions and answers",
+  "description": "搜索知乎问题与回答 (Search Zhihu questions and answers: title, excerpt, author, votes, url)",
   "domain": "www.zhihu.com",
   "args": {
     "query": {"required": true, "description": "Search query"},

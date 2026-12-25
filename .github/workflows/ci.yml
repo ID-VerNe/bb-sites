@@ -19,5 +19,7 @@ jobs:
           node-version: "20"
       - name: Validate site adapters
         run: node scripts/validate-adapters.mjs
+      - name: Validate adapter catalog and README sync
+        run: node scripts/catalog.mjs --check
       - name: Run standalone tests
         run: node --test

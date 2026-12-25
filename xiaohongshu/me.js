@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "xiaohongshu/me",
-  "description": "Get current logged-in Xiaohongshu user",
+  "description": "获取当前登录小红书用户信息 (Get current Xiaohongshu logged-in user info: user_id, nickname, red_id)",
   "domain": "www.xiaohongshu.com",
   "args": {},
   "capabilities": ["network"],

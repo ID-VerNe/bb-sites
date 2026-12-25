@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "youtube/channel",
-  "description": "Get YouTube channel info and recent videos",
+  "description": "获取 YouTube 频道信息及近期视频 (Get YouTube channel info and recent videos: name, subscribers, videos)",
   "domain": "www.youtube.com",
   "args": {
     "id": {"required": false, "description": "Channel ID (UCxxxx) or handle (@name). Defaults to current page channel."},

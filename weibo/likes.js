@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "weibo/likes",
-  "description": "Get posts liked by a Weibo user",
+  "description": "获取微博用户点赞列表 (Get posts liked by a Weibo user: author, text, stats, time)",
   "domain": "weibo.com",
   "args": {
     "uid": {"required": false, "description": "User ID (default: current logged-in user)"},

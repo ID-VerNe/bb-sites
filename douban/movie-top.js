@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "douban/movie-top",
-  "description": "Get top rated movies by genre from Douban charts",
+  "description": "获取豆瓣分类高分电影榜 (Get Douban top rated movies by genre: rank, title, rating, actors, url)",
   "domain": "movie.douban.com",
   "args": {
     "genre": {"required": false, "description": "Genre (default: 剧情). Options: 剧情/喜剧/动作/爱情/科幻/动画/悬疑/惊悚/恐怖/纪录片/短片/情色/音乐/歌舞/家庭/儿童/传记/历史/战争/犯罪/西部/奇幻/冒险/灾难/武侠/古装/运动/黑色电影"},

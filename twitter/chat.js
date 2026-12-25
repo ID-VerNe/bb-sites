@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "twitter/chat",
-  "description": "获取 Twitter DM 对话消息",
+  "description": "获取 Twitter 私信对话消息 (Get Twitter DM chat messages: sender, text, time, conversation_id)",
   "domain": "x.com",
   "args": {
     "conversation_id": {"required": true, "description": "Conversation ID (from URL, e.g. 115897222-2741527221)"},

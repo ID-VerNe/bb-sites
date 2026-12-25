@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "m_weibo/user",
-  "description": "Get Weibo user info (mobile site)",
+  "description": "获取微博用户资料（手机版） (Get Weibo mobile user profile: id, screen_name, description, followers)",
   "domain": "m.weibo.cn",
   "args": {
     "uid": {"required": true, "description": "User ID (numeric)"}

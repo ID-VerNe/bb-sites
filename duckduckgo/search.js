@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "duckduckgo/search",
-  "description": "DuckDuckGo search (HTML lite, no JS needed)",
+  "description": "搜索 DuckDuckGo 网页结果 (Search DuckDuckGo HTML lite web results: title, url, snippet)",
   "domain": "duckduckgo.com",
   "args": {
     "query": {"required": true, "description": "Search query"},

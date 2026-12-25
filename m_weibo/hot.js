@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "m_weibo/hot",
-  "description": "Get Weibo hot search / trending topics from mobile site",
+  "description": "获取微博热搜榜（手机版） (Get Weibo mobile hot search trending topics: rank, title, hot_value, url)",
   "domain": "m.weibo.cn",
   "args": {
     "count": {"required": false, "description": "Number of items to return (default: 30, max: 50)"}

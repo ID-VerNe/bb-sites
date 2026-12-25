@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "yahoo-finance/quote",
-  "description": "Yahoo Finance 股票行情",
+  "description": "获取 Yahoo Finance 股票实时行情 (Get Yahoo Finance stock quote: symbol, price, change, market_cap, volume)",
   "domain": "finance.yahoo.com",
   "args": {
     "symbol": {"required": true, "description": "Stock ticker symbol, e.g. AAPL, MSFT, TSLA"}

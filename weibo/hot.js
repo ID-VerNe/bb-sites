@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "weibo/hot",
-  "description": "Get Weibo hot search / trending topics",
+  "description": "获取微博热搜榜单 (Get Weibo hot search trending topics: rank, word, hot_value, category)",
   "domain": "weibo.com",
   "args": {
     "count": {"required": false, "description": "Number of items to return (default: 30, max: 50)"}

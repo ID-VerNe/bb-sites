@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "xueqiu/hot",
-  "description": "获取雪球热门动态",
+  "description": "获取雪球热门动态帖子 (Get Xueqiu hot trending posts: author, title, text, likes, comments)",
   "domain": "xueqiu.com",
   "args": {
     "count": {"required": false, "description": "返回数量，默认 20，最大 50"}

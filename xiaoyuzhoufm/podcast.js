@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "xiaoyuzhoufm/podcast",
-  "description": "获取小宇宙播客详情（订阅数、集数、每集播放数和评论数）",
+  "description": "获取小宇宙播客节目详情 (Get XiaoyuzhouFM podcast details: title, subscribers, episodes, plays, comments)",
   "domain": "www.xiaoyuzhoufm.com",
   "args": {
     "pid": {"required": true, "description": "Podcast ID (URL 中的 ID)"}

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "xiaohongshu/comments",
-  "description": "Get Xiaohongshu note comments",
+  "description": "获取小红书笔记评论列表 (Get Xiaohongshu note comments: author, content, likes, sub_comments, time)",
   "domain": "www.xiaohongshu.com",
   "args": {
     "note_id": {"required": true, "description": "Note ID or full note URL"}

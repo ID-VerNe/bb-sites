@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "bilibili/popular",
-  "description": "Get Bilibili popular/trending videos",
+  "description": "获取 B站热门视频列表 (Get Bilibili popular trending videos: title, bvid, author, views, likes)",
   "domain": "www.bilibili.com",
   "args": {
     "count": {"required": false, "description": "Number of videos (default: 20, max: 50)"},

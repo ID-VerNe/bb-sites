@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "github/fork",
-  "description": "Fork a GitHub repository",
+  "description": "Fork GitHub 仓库 (Fork a GitHub repository)",
   "domain": "github.com",
   "args": {
     "repo": {"required": true, "description": "Repository to fork (owner/repo)"}

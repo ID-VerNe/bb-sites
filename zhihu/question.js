@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "zhihu/question",
-  "description": "Get a Zhihu question and its top answers",
+  "description": "获取知乎问题详情与高赞回答 (Get Zhihu question details and top answers: title, detail, answers, votes)",
   "domain": "www.zhihu.com",
   "args": {
     "id": {"required": true, "description": "Question ID (numeric)"},

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "stackoverflow/search",
-  "description": "Search Stack Overflow questions",
+  "description": "搜索 Stack Overflow 技术问答 (Search Stack Overflow questions: title, score, answers, tags, url)",
   "domain": "stackoverflow.com",
   "args": {
     "query": {"required": true, "description": "Search query"},

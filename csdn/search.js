@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "csdn/search",
-  "description": "CSDN 技术文章搜索",
+  "description": "搜索 CSDN 技术文章 (Search CSDN tech articles: title, author, summary, url, views)",
   "domain": "so.csdn.net",
   "args": {
     "query": {"required": true, "description": "Search query"},

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "zhihu/me",
-  "description": "Get current logged-in Zhihu user info",
+  "description": "获取当前登录知乎用户信息 (Get current Zhihu logged-in user info: name, headline, followers, answers)",
   "domain": "www.zhihu.com",
   "args": {},
   "capabilities": ["network"],

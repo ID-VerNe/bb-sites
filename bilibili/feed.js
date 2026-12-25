@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "bilibili/feed",
-  "description": "Get Bilibili dynamic feed (timeline from followed users)",
+  "description": "获取 B站关注动态时间线 (Get Bilibili following dynamic feed: author, content, video, stats)",
   "domain": "www.bilibili.com",
   "args": {
     "type": {"required": false, "description": "Filter type: all (default), video, article, draw"},

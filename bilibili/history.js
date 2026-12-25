@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "bilibili/history",
-  "description": "Get Bilibili watch history",
+  "description": "获取 B站观看历史记录 (Get Bilibili watch history: title, bvid, author, progress, view_at)",
   "domain": "www.bilibili.com",
   "args": {
     "count": {"required": false, "description": "Number of items (default: 20, max: 50)"}

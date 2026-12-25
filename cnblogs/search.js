@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "cnblogs/search",
-  "description": "博客园技术文章搜索",
+  "description": "搜索博客园技术文章 (Search cnblogs tech articles: title, author, summary, url, views)",
   "domain": "zzkx.cnblogs.com",
   "args": {
     "query": {"required": true, "description": "Search query"},

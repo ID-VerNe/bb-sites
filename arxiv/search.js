@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "arxiv/search",
-  "description": "Search arXiv papers by query",
+  "description": "搜索 arXiv 学术论文 (Search arXiv academic papers: title, authors, abstract, published, pdf_url)",
   "domain": "arxiv.org",
   "args": {
     "query": {"required": true, "description": "Search query"},

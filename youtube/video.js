@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "youtube/video",
-  "description": "Get detailed info for a YouTube video (from current page or by video ID)",
+  "description": "获取 YouTube 视频详细信息 (Get YouTube video details: title, channel, views, likes, description, duration)",
   "domain": "www.youtube.com",
   "args": {
     "id": {"required": false, "description": "Video ID (defaults to current page video)"}

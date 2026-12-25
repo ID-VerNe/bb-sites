@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "npm/search",
-  "description": "Search npm packages via registry API",
+  "description": "搜索 npm 软件包 (Search npm packages via registry API: name, version, description, downloads, url)",
   "domain": "www.npmjs.com",
   "args": {
     "query": {"type": "string", "description": "Search query", "required": true},

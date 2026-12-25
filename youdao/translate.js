@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "youdao/translate",
-  "description": "有道翻译/词典查询",
+  "description": "有道翻译与词典查询 (Youdao translate and dictionary lookup: translation, phonetic, explains)",
   "domain": "dict.youdao.com",
   "args": {
     "query": {"required": true, "description": "Word or sentence to translate (English or Chinese)"}

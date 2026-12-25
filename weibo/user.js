@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "weibo/user",
-  "description": "Get Weibo user profile by uid (numeric) or screen_name",
+  "description": "获取微博用户资料 (Get Weibo user profile by uid or screen_name: id, screen_name, bio, followers)",
   "domain": "weibo.com",
   "args": {
     "id": {"required": true, "description": "User ID (numeric uid) or screen name"}

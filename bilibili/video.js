@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "bilibili/video",
-  "description": "Get Bilibili video details by bvid",
+  "description": "获取 B站视频详细信息 (Get Bilibili video details by bvid: title, desc, author, views, likes, duration)",
   "domain": "www.bilibili.com",
   "args": {
     "bvid": {"required": true, "description": "Video BV ID (e.g. BV1xx411c7mD)"}

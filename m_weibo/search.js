@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "m_weibo/search",
-  "description": "Search Weibo posts (mobile site)",
+  "description": "搜索微博帖子（手机版） (Search Weibo mobile posts: author, text, likes, comments, url)",
   "domain": "m.weibo.cn",
   "args": {
     "query": {"required": true, "description": "Search query"},

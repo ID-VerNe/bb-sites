@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "github/issue-create",
-  "description": "Create a GitHub issue",
+  "description": "创建 GitHub Issue (Create a GitHub issue)",
   "domain": "github.com",
   "args": {
     "repo": {"required": true, "description": "owner/repo format"},

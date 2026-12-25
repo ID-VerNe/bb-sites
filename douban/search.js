@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "douban/search",
-  "description": "Search Douban across movies, books, and music",
+  "description": "搜索豆瓣电影、图书和音乐 (Search Douban movies, books, and music: title, rating, type, id, url)",
   "domain": "www.douban.com",
   "args": {
     "query": {"required": true, "description": "Search query (Chinese or English)"},

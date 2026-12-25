@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "reddit/posts",
-  "description": "获取用户发帖列表（自动翻页）",
+  "description": "获取 Reddit 用户发帖列表 (Get Reddit user posts list with pagination: title, subreddit, score, url)",
   "domain": "www.reddit.com",
   "args": {
     "username": {"required": false, "description": "Reddit username (defaults to current user)"},

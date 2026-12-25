@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "xiaohongshu/search",
-  "description": "Search Xiaohongshu notes",
+  "description": "搜索小红书笔记 (Search Xiaohongshu notes: note_id, title, author, likes, xsec_token)",
   "domain": "www.xiaohongshu.com",
   "args": {
     "query": {"required": true, "description": "Search query"},

@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "bilibili/ranking",
-  "description": "Get Bilibili top ranking videos (all categories or specific category)",
+  "description": "获取 B站分区排行榜视频 (Get Bilibili top ranking videos by category: rank, title, bvid, author, views)",
   "domain": "www.bilibili.com",
   "args": {
     "count": {"required": false, "description": "Number of videos to return (default: 20, max: 100)"},

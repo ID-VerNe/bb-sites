@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "v2ex/hot",
-  "description": "获取 V2EX 最热主题",
+  "description": "获取 V2EX 最热主题列表 (Get V2EX hot topics: id, title, node, author, replies, url)",
   "domain": "www.v2ex.com",
   "args": {},
   "readOnly": true,

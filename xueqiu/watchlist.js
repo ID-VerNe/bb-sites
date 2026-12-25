@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "xueqiu/watchlist",
-  "description": "获取雪球自选股列表",
+  "description": "获取雪球自选股列表 (Get Xueqiu stock watchlist: symbol, name, current, percent)",
   "domain": "xueqiu.com",
   "args": {
     "category": {"required": false, "description": "分类：1=自选(默认) 2=持仓 3=关注"}

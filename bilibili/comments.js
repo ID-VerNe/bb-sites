@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "bilibili/comments",
-  "description": "Get comments for a Bilibili video",
+  "description": "获取 B站视频评论列表 (Get Bilibili video comments: author, content, likes, replies, time)",
   "domain": "www.bilibili.com",
   "args": {
     "bvid": {"required": true, "description": "Video BV ID"},

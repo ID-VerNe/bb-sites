@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "linuxdo/hot",
-  "description": "Get Linux.do hot topics",
+  "description": "获取 Linux.do 热门主题列表 (Get Linux.do hot topics: id, title, views, replies, likes, url)",
   "domain": "linux.do",
   "args": {
     "count": {"required": false, "description": "Number of items to return (default: 30, max: 50)"},

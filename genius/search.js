@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "genius/search",
-  "description": "Genius 歌曲/歌词搜索",
+  "description": "搜索 Genius 歌曲与歌词 (Search Genius songs and lyrics: title, artist, url, pageviews)",
   "domain": "genius.com",
   "args": {
     "query": { "type": "string", "required": true, "description": "搜索关键词" },

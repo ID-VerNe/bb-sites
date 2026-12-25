@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "youtube/feed",
-  "description": "Get YouTube home feed or subscriptions feed",
+  "description": "获取 YouTube 首页或订阅视频流 (Get YouTube home or subscriptions feed: title, videoId, channel, views, duration)",
   "domain": "www.youtube.com",
   "args": {
     "type": {"required": false, "description": "Feed type: 'home' (default) or 'subscriptions'"},

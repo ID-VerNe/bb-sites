@@ -1,7 +1,7 @@
 /* @meta
 {
   "name": "v2ex/topic",
-  "description": "获取 V2EX 主题详情和回复",
+  "description": "获取 V2EX 主题详情与回复 (Get V2EX topic details and replies: title, content, author, replies)",
   "domain": "www.v2ex.com",
   "args": {
     "id": {"required": true, "description": "Topic ID"}
