@@ -5,7 +5,8 @@
   "domain": "www.xiaohongshu.com",
   "args": {},
   "capabilities": ["network"],
-  "readOnly": true
+  "readOnly": true,
+  "example": "bb-browser site xiaohongshu/feed"
 }
 */
 
