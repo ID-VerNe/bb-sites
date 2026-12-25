@@ -4,7 +4,7 @@
   "description": "获取帖子评论 (post comments: content, author, like_count, created_at)",
   "domain": "www.instagram.com",
   "args": {
-    "pk": {"required": true, "description": "帖子 pk ID（从 user-posts 结果获取）"}
+    "pk": {"required": true, "description": "帖子 pk ID（从 user-posts 结果获取）", "pattern": "^\\d+$"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -14,12 +14,13 @@
 
 async function(args) {
   if (!args.pk) return {error: 'Missing argument: pk', hint: '请提供帖子 pk ID'};
+  if (!/^\d+$/.test(String(args.pk))) return {error: 'Invalid argument: pk', hint: '帖子 pk ID 必须为纯数字'};
 
   var csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
   if (!csrftoken) return {error: 'Not logged in', hint: '请先在浏览器中登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
   csrftoken = csrftoken.split('=')[1];
 
-  var resp = await fetch('/api/v1/media/' + args.pk + '/comments/?can_support_threading=true&permalink_enabled=false', {
+  var resp = await fetch('/api/v1/media/' + encodeURIComponent(args.pk) + '/comments/?can_support_threading=true&permalink_enabled=false', {
     credentials: 'include',
     headers: {
       'X-CSRFToken': csrftoken,

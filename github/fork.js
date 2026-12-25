@@ -4,7 +4,7 @@
   "description": "Fork GitHub 仓库 (Fork a GitHub repository)",
   "domain": "github.com",
   "args": {
-    "repo": {"required": true, "description": "Repository to fork (owner/repo)"}
+    "repo": {"required": true, "description": "Repository to fork (owner/repo)", "pattern": "^(?!\\.{1,2}/)[A-Za-z0-9._-]+/(?!\\.{1,2}$)[A-Za-z0-9._-]+$"}
   },
   "capabilities": ["network"],
   "readOnly": false,
@@ -14,10 +14,15 @@
 
 async function(args) {
   if (!args.repo) return {error: 'Missing argument: repo'};
+  const repoMatch = String(args.repo).match(/^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/);
+  if (!repoMatch || repoMatch[1] === '.' || repoMatch[1] === '..' || repoMatch[2] === '.' || repoMatch[2] === '..') {
+    return {error: 'Invalid argument: repo', hint: 'Use owner/repo format (e.g. ID-VerNe/bb-sites)'};
+  }
+  const repoPath = encodeURIComponent(repoMatch[1]) + '/' + encodeURIComponent(repoMatch[2]);
 
   const resp = await new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
-    x.open('POST', 'https://api.github.com/repos/' + args.repo + '/forks');
+    x.open('POST', 'https://api.github.com/repos/' + repoPath + '/forks');
     x.setRequestHeader('Accept', 'application/vnd.github+json');
     x.setRequestHeader('Content-Type', 'application/json');
     x.onload = () => resolve({status: x.status, text: x.responseText});

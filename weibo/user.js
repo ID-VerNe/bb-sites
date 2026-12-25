@@ -17,14 +17,14 @@ async function(args) {
 
   // Auto-detect: numeric string = uid, otherwise screen_name
   const isUid = /^\d+$/.test(args.id);
-  const query = isUid ? 'uid=' + args.id : 'screen_name=' + encodeURIComponent(args.id);
+  const query = isUid ? 'uid=' + encodeURIComponent(args.id) : 'screen_name=' + encodeURIComponent(args.id);
 
   // Fetch basic profile info (and detail concurrently when uid is already known)
   let resp, detailResp;
   if (isUid) {
     [resp, detailResp] = await Promise.all([
       fetch('/ajax/profile/info?' + query, {credentials: 'include'}),
-      fetch('/ajax/profile/detail?uid=' + args.id, {credentials: 'include'}).catch(() => null)
+      fetch('/ajax/profile/detail?uid=' + encodeURIComponent(args.id), {credentials: 'include'}).catch(() => null)
     ]);
   } else {
     resp = await fetch('/ajax/profile/info?' + query, {credentials: 'include'});
@@ -38,7 +38,7 @@ async function(args) {
 
   // Fetch detailed profile info (if not already fetched concurrently)
   if (!isUid) {
-    detailResp = await fetch('/ajax/profile/detail?uid=' + u.id, {credentials: 'include'});
+    detailResp = await fetch('/ajax/profile/detail?uid=' + encodeURIComponent(u.id), {credentials: 'include'});
   }
   const detail = detailResp && detailResp.ok ? await detailResp.json().catch(() => null) : null;
   const d = detail?.data || {};

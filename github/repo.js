@@ -4,7 +4,7 @@
   "description": "获取 GitHub 仓库详情 (Get GitHub repository details: full_name, description, stars, forks, language)",
   "domain": "github.com",
   "args": {
-    "repo": {"required": true, "description": "owner/repo format (e.g. ID-VerNe/bb-browser)"}
+    "repo": {"required": true, "description": "owner/repo format (e.g. ID-VerNe/bb-browser)", "pattern": "^(?!\\.{1,2}/)[A-Za-z0-9._-]+/(?!\\.{1,2}$)[A-Za-z0-9._-]+$"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -14,10 +14,13 @@
 
 async function(args) {
   if (!args.repo) return {error: 'Missing argument: repo', hint: 'Use owner/repo format'};
-  const parts = args.repo.split('/');
-  if (parts.length !== 2) return {error: 'Invalid repo format', hint: 'Use owner/repo format (e.g. ID-VerNe/bb-browser)'};
+  const repoMatch = String(args.repo).match(/^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/);
+  if (!repoMatch || repoMatch[1] === '.' || repoMatch[1] === '..' || repoMatch[2] === '.' || repoMatch[2] === '..') {
+    return {error: 'Invalid repo format', hint: 'Use owner/repo format (e.g. ID-VerNe/bb-browser)'};
+  }
+  const repoPath = encodeURIComponent(repoMatch[1]) + '/' + encodeURIComponent(repoMatch[2]);
 
-  const url = `https://github.com/${args.repo}`;
+  const url = `https://github.com/${repoPath}`;
   const resp = await fetch(url, {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: resp.status === 404 ? 'Repo not found: ' + args.repo : 'GitHub error'};
 

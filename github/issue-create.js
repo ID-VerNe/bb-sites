@@ -4,7 +4,7 @@
   "description": "创建 GitHub Issue (Create a GitHub issue)",
   "domain": "github.com",
   "args": {
-    "repo": {"required": true, "description": "owner/repo format"},
+    "repo": {"required": true, "description": "owner/repo format", "pattern": "^(?!\\.{1,2}/)[A-Za-z0-9._-]+/(?!\\.{1,2}$)[A-Za-z0-9._-]+$"},
     "title": {"required": true, "description": "Issue title"},
     "body": {"required": false, "description": "Issue body (markdown)"}
   },
@@ -16,11 +16,16 @@
 
 async function(args) {
   if (!args.repo) return {error: 'Missing argument: repo'};
+  const repoMatch = String(args.repo).match(/^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/);
+  if (!repoMatch || repoMatch[1] === '.' || repoMatch[1] === '..' || repoMatch[2] === '.' || repoMatch[2] === '..') {
+    return {error: 'Invalid argument: repo', hint: 'Use owner/repo format (e.g. ID-VerNe/bb-sites)'};
+  }
   if (!args.title) return {error: 'Missing argument: title'};
+  const repoPath = encodeURIComponent(repoMatch[1]) + '/' + encodeURIComponent(repoMatch[2]);
 
   const resp = await new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
-    x.open('POST', 'https://api.github.com/repos/' + args.repo + '/issues');
+    x.open('POST', 'https://api.github.com/repos/' + repoPath + '/issues');
     x.setRequestHeader('Accept', 'application/vnd.github+json');
     x.setRequestHeader('Content-Type', 'application/json');
     x.onload = () => resolve({status: x.status, text: x.responseText});

@@ -5,11 +5,11 @@
   "domain": "www.reddit.com",
   "args": {
     "query": {"required": true, "description": "Search query"},
-    "subreddit": {"required": false, "description": "Limit search to a subreddit (without r/ prefix)"},
-    "sort": {"required": false, "description": "Sort order: relevance (default), hot, top, new, comments"},
-    "time": {"required": false, "description": "Time filter: all (default), hour, day, week, month, year"},
-    "count": {"required": false, "description": "Number of results (default 25, max 100)"},
-    "after": {"required": false, "description": "Fullname of the last item for pagination"}
+    "subreddit": {"required": false, "description": "Limit search to a subreddit (without r/ prefix)", "pattern": "^[A-Za-z0-9_]+$"},
+    "sort": {"required": false, "description": "Sort order: relevance (default), hot, top, new, comments", "pattern": "^(relevance|hot|top|new|comments)$"},
+    "time": {"required": false, "description": "Time filter: all (default), hour, day, week, month, year", "pattern": "^(all|hour|day|week|month|year)$"},
+    "count": {"required": false, "description": "Number of results (default 25, max 100)", "pattern": "^\\d+$"},
+    "after": {"required": false, "description": "Fullname of the last item for pagination", "pattern": "^[A-Za-z0-9_]+$"}
   },
   "params": {
     "query": {"type": "string", "required": true, "description": "Search query"},
@@ -37,18 +37,38 @@
 async function(args) {
   if (!args.query) return {error: 'Missing argument: query', hint: 'Provide a search query'};
 
-  const count = Math.min(parseInt(args.count) || 25, 100);
-  const sort = args.sort || 'relevance';
-  const time = args.time || 'all';
+  const count = Math.min(parseInt(args.count, 10) || 25, 100);
+  const sort = args.sort ? String(args.sort) : 'relevance';
+  const time = args.time ? String(args.time) : 'all';
+  const validSorts = ['relevance', 'hot', 'top', 'new', 'comments'];
+  const validTimes = ['all', 'hour', 'day', 'week', 'month', 'year'];
 
-  let url;
-  if (args.subreddit) {
-    url = '/r/' + args.subreddit + '/search.json?restrict_sr=on&q=' + encodeURIComponent(args.query);
-  } else {
-    url = '/search.json?q=' + encodeURIComponent(args.query);
+  if (!validSorts.includes(sort)) {
+    return {error: 'Invalid argument: sort', hint: 'Allowed values: relevance, hot, top, new, comments'};
   }
-  url += '&sort=' + sort + '&t=' + time + '&limit=' + count + '&raw_json=1';
-  if (args.after) url += '&after=' + args.after;
+  if (!validTimes.includes(time)) {
+    return {error: 'Invalid argument: time', hint: 'Allowed values: all, hour, day, week, month, year'};
+  }
+  if (args.subreddit && !/^[A-Za-z0-9_]+$/.test(String(args.subreddit))) {
+    return {error: 'Invalid argument: subreddit', hint: 'Subreddit must contain only letters, numbers, and underscores'};
+  }
+  if (args.after && !/^[A-Za-z0-9_]+$/.test(String(args.after))) {
+    return {error: 'Invalid argument: after', hint: 'Pagination token must contain only letters, numbers, and underscores'};
+  }
+
+  const params = new URLSearchParams();
+  if (args.subreddit) params.set('restrict_sr', 'on');
+  params.set('q', String(args.query));
+  params.set('sort', sort);
+  params.set('t', time);
+  params.set('limit', String(count));
+  params.set('raw_json', '1');
+  if (args.after) params.set('after', String(args.after));
+
+  const path = args.subreddit
+    ? '/r/' + encodeURIComponent(args.subreddit) + '/search.json'
+    : '/search.json';
+  const url = path + '?' + params.toString();
 
   const resp = await fetch(url, {credentials: 'include'});
   if (!resp.ok) {

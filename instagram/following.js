@@ -4,8 +4,8 @@
   "description": "获取用户的关注列表 (following: username, full_name, pk, is_verified)",
   "domain": "www.instagram.com",
   "args": {
-    "user_id": {"required": true, "description": "用户 pk ID"},
-    "count": {"required": false, "description": "获取数量，默认 20"}
+    "user_id": {"required": true, "description": "用户 pk ID", "pattern": "^\\d+$"},
+    "count": {"required": false, "description": "获取数量，默认 20", "pattern": "^\\d+$"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -15,12 +15,14 @@
 
 async function(args) {
   if (!args.user_id) return {error: 'Missing argument: user_id', hint: '请提供用户 pk ID'};
+  if (!/^\d+$/.test(String(args.user_id))) return {error: 'Invalid argument: user_id', hint: '用户 pk ID 必须为纯数字'};
 
   var csrfMatch = document.cookie.match(/csrftoken=([^;]+)/);
   if (!csrfMatch) return {error: 'Not logged in', hint: '请先登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
 
-  var count = parseInt(args.count) || 20;
-  var resp = await fetch('/api/v1/friendships/' + args.user_id + '/following/?count=' + count, {
+  var count = parseInt(args.count, 10) || 20;
+  var params = new URLSearchParams({count: String(count)});
+  var resp = await fetch('/api/v1/friendships/' + encodeURIComponent(args.user_id) + '/following/?' + params.toString(), {
     credentials: 'include',
     headers: {
       'X-CSRFToken': csrfMatch[1],
