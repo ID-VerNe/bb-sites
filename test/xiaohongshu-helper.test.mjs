@@ -1,0 +1,599 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+
+// Mirrors bb-browser/packages/daemon/src/site-adapter.ts:L470-L478:
+// `(async function(){${helperScript}\nreturn (${jsBody})(${argsJson});})()`
+// Run with: node --test test/xiaohongshu-helper.test.mjs
+
+const ADAPTER_NAMES = ["comments", "feed", "me", "note", "search", "user_posts"];
+
+function plain(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+async function readXhsFile(filename) {
+  return await readFile(new URL(`../xiaohongshu/${filename}`, import.meta.url), "utf8");
+}
+
+function stripMeta(source) {
+  return source.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
+}
+
+function createMockContext(overrides = {}) {
+  class MockXMLHttpRequest {
+    open(method, url) {
+      this._method = method;
+      this._url = url;
+    }
+    send(body) {
+      this._body = body;
+    }
+  }
+
+  const stores = overrides.stores || new Map();
+  const router =
+    "router" in overrides
+      ? overrides.router
+      : {
+          currentRoute: { value: { path: "/explore", query: {} } },
+          pushed: [],
+          push(loc) {
+            this.pushed.push(loc);
+            this.currentRoute.value = { path: loc.path, query: loc.query || {} };
+            return Promise.resolve();
+          }
+        };
+
+  const pinia =
+    "pinia" in overrides
+      ? overrides.pinia
+      : {
+          _s: stores
+        };
+
+  const appEl =
+    overrides.appEl !== undefined
+      ? overrides.appEl
+      : {
+          __vue_app__: {
+            config: {
+              globalProperties: {
+                $pinia: pinia,
+                $router: router
+              }
+            }
+          }
+        };
+
+  const anchors = overrides.anchors || [];
+  const document = {
+    querySelector(selector) {
+      if (selector === "#app") return appEl;
+      return null;
+    },
+    querySelectorAll(selector) {
+      if (selector.startsWith('a[href*="')) return anchors;
+      return [];
+    }
+  };
+
+  const fetchImpl =
+    overrides.fetch ||
+    (async () => ({
+      ok: true,
+      status: 200,
+      text: async () => "",
+      json: async () => ({}),
+      clone() {
+        return this;
+      }
+    }));
+
+  const sandbox = {
+    console,
+    URL,
+    Date,
+    Math,
+    JSON,
+    Promise,
+    Map,
+    Set,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    encodeURIComponent,
+    decodeURIComponent,
+    // Fast timer so waitFor / sleep calls do not stall unit tests.
+    setTimeout: (fn) => {
+      queueMicrotask(fn);
+      return 0;
+    },
+    clearTimeout: () => {},
+    location: { origin: "https://www.xiaohongshu.com", href: "https://www.xiaohongshu.com/explore" },
+    document,
+    XMLHttpRequest: overrides.XMLHttpRequest || MockXMLHttpRequest,
+    fetch: fetchImpl
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+
+  const context = vm.createContext(sandbox);
+  return { context, sandbox, stores, router };
+}
+
+async function runAdapter(adapterName, args, context) {
+  const helperScript = (await readXhsFile("_helper.js")) + "\n";
+  const jsContent = await readXhsFile(`${adapterName}.js`);
+  const jsBody = stripMeta(jsContent);
+  const argsJson = JSON.stringify(args);
+  const script = `(async function(){${helperScript}\nreturn (${jsBody})(${argsJson});})()`;
+  return await vm.runInContext(script, context, { filename: `xiaohongshu/${adapterName}.js` });
+}
+
+test("xiaohongshu/_helper.js has no @meta and adapters have valid @meta with zero inline helper duplication", async () => {
+  const helperSrc = await readXhsFile("_helper.js");
+  assert.equal(/\/\*\s*@meta/.test(helperSrc), false, "_helper.js must not have a @meta block");
+  assert.equal(helperSrc.includes("__bbBrowserXhsHelper"), false, "_helper.js must not reuse globalThis.__bbBrowserXhsHelper");
+  assert.equal(helperSrc.includes("__bbBrowserXhsTokenCache"), true, "_helper.js must preserve __bbBrowserXhsTokenCache");
+
+  for (const name of ADAPTER_NAMES) {
+    const src = await readXhsFile(`${name}.js`);
+    const metaMatch = src.match(/\/\*\s*@meta([\s\S]*?)\*\//);
+    assert.ok(metaMatch, `${name}.js must have a @meta block`);
+    const meta = JSON.parse(metaMatch[1]);
+    assert.equal(meta.name, `xiaohongshu/${name}`);
+    assert.equal(meta.readOnly, true);
+
+    const body = stripMeta(src);
+    // Verify standalone adapter body parses cleanly as an async function expression
+    new Function("return (" + body + ")");
+
+    assert.equal(src.includes("__bbBrowserXhsHelper"), false, `${name}.js must not inline __bbBrowserXhsHelper`);
+    assert.equal(src.includes("function mapNoteCardItem"), false, `${name}.js must not define mapNoteCardItem`);
+    assert.equal(src.includes("function resolveNoteToken"), false, `${name}.js must not define resolveNoteToken`);
+    assert.equal(src.includes("function openNoteAndWait"), false, `${name}.js must not define openNoteAndWait`);
+  }
+});
+
+test("feed.js returns exact 11-field note shape and expected error shapes", async () => {
+  const rawFeedItem = {
+    id: "69aa7160000000001b01634d",
+    xsecToken: "tok_feed_1",
+    noteCard: {
+      displayTitle: "Feed Note",
+      type: "normal",
+      user: { nickname: "Alice", userId: "u123" },
+      interactInfo: { likedCount: "42" },
+      cover: { urlDefault: "https://img.example/cover.jpg" },
+      lastUpdateTime: 1700000000
+    }
+  };
+
+  const stores = new Map([
+    ["user", { loggedIn: true }],
+    ["feed", { feeds: [rawFeedItem], query: { cursorScore: "cursor_1" } }]
+  ]);
+  const { context, sandbox } = createMockContext({ stores });
+  const result = plain(await runAdapter("feed", {}, context));
+
+  assert.equal(result.count, 1);
+  assert.equal(result.has_more, true);
+  assert.equal(result.notes.length, 1);
+  assert.deepEqual(Object.keys(result.notes[0]), [
+    "id",
+    "note_id",
+    "xsec_token",
+    "title",
+    "type",
+    "url",
+    "author",
+    "author_id",
+    "likes",
+    "cover",
+    "time"
+  ]);
+  assert.equal(result.notes[0].id, "69aa7160000000001b01634d");
+  assert.equal(result.notes[0].cover, "https://img.example/cover.jpg");
+  assert.equal(sandbox.__bbBrowserXhsTokenCache["69aa7160000000001b01634d"], "tok_feed_1");
+
+  // Not logged in error
+  const notLoggedIn = createMockContext({ stores: new Map([["user", { loggedIn: false }]]) });
+  const err1 = plain(await runAdapter("feed", {}, notLoggedIn.context));
+  assert.equal(err1.error, "Not logged in");
+
+  // Empty feed error
+  const emptyFeed = createMockContext({
+    stores: new Map([
+      ["user", { loggedIn: true }],
+      ["feed", { feeds: [], fetchFeeds: async () => {} }]
+    ])
+  });
+  const err2 = plain(await runAdapter("feed", {}, emptyFeed.context));
+  assert.equal(err2.error, "Feed data unavailable");
+});
+
+test("search.js returns exact 9-field note shape (no id or cover) and populates token cache", async () => {
+  const rawSearchItem = {
+    id: "69aa7160000000001b01634e",
+    xsecToken: "tok_search_1",
+    noteCard: {
+      displayTitle: "Search Result Note",
+      type: "video",
+      user: { nickname: "Bob", userId: "u456" },
+      interactInfo: { likedCount: "99" },
+      cover: { urlDefault: "https://img.example/search-cover.jpg" },
+      lastUpdateTime: 1700000123
+    }
+  };
+
+  let searchStore;
+  const { context, sandbox } = createMockContext({
+    stores: new Map([
+      ["user", { loggedIn: true }],
+      [
+        "search",
+        (searchStore = {
+          filters: [
+            {
+              id: "sort_type",
+              filterTags: [
+                { id: "general", name: "综合" },
+                { id: "popularity_descending", name: "最多点赞" }
+              ]
+            }
+          ],
+          searchContext: {},
+          feeds: [],
+          hasMore: true,
+          mutateSearchValue() {},
+          resetSearchNoteStore() {},
+          searchNotes() {
+            // Simulate XHR search/notes response captured by search.js
+            const xhr = new sandbox.XMLHttpRequest();
+            xhr.open("POST", "https://edith.xiaohongshu.com/api/sns/web/v1/search/notes");
+            xhr.onreadystatechange = null;
+            xhr.send("{}");
+            xhr.readyState = 4;
+            xhr.responseText = JSON.stringify({
+              success: true,
+              data: { items: [rawSearchItem], has_more: true }
+            });
+            if (xhr.onreadystatechange) xhr.onreadystatechange();
+          }
+        })
+      ]
+    ])
+  });
+
+  const result = plain(await runAdapter("search", { keyword: "fashion", sort: "likes" }, context));
+  assert.equal(result.keyword, "fashion");
+  assert.equal(result.sort, "popularity_descending");
+  assert.equal(result.sort_label, "最多点赞");
+  assert.equal(result.count, 1);
+  assert.equal(result.has_more, true);
+  assert.equal(result.notes.length, 1);
+
+  assert.deepEqual(Object.keys(result.notes[0]), [
+    "note_id",
+    "xsec_token",
+    "title",
+    "type",
+    "url",
+    "author",
+    "author_id",
+    "likes",
+    "time"
+  ]);
+  assert.equal("id" in result.notes[0], false, "search.js must not include id in output");
+  assert.equal("cover" in result.notes[0], false, "search.js must not include cover in output");
+  assert.equal(result.notes[0].note_id, "69aa7160000000001b01634e");
+  assert.equal(sandbox.__bbBrowserXhsTokenCache["69aa7160000000001b01634e"], "tok_search_1");
+
+  // Error shapes
+  const missingKw = plain(await runAdapter("search", {}, context));
+  assert.equal(missingKw.error, "Missing argument: query");
+
+  const badSort = plain(await runAdapter("search", { keyword: "fashion", sort: "invalid" }, context));
+  assert.equal(badSort.error, "Invalid sort: invalid");
+});
+
+test("user_posts.js returns exact 10-field note shape and handles empty/error paths", async () => {
+  const ssrState = {
+    user: {
+      activeTab: { index: 0 },
+      noteQueries: [{ hasMore: true }],
+      notes: [
+        [
+          {
+            id: "69aa7160000000001b01634f",
+            xsecToken: "tok_user_1",
+            noteCard: {
+              displayTitle: "User Post",
+              type: "normal",
+              user: { nickname: "Carol", userId: "u789" },
+              interactInfo: { likedCount: "7" },
+              cover: { urlDefault: "https://img.example/user-cover.jpg" },
+              time: 1700000999
+            }
+          }
+        ]
+      ]
+    }
+  };
+  const html = `<script>window.__INITIAL_STATE__=${JSON.stringify(ssrState)}</script>`;
+
+  const { context, sandbox } = createMockContext({
+    stores: new Map([["user", { loggedIn: true }]]),
+    fetch: async () => ({ ok: true, status: 200, text: async () => html })
+  });
+
+  const result = plain(await runAdapter("user_posts", { user_id: "u789" }, context));
+  assert.equal(result.user_id, "u789");
+  assert.equal(result.count, 1);
+  assert.equal(result.has_more, true);
+  assert.equal(result.hint, null);
+  assert.deepEqual(Object.keys(result.notes[0]), [
+    "note_id",
+    "xsec_token",
+    "title",
+    "type",
+    "url",
+    "author",
+    "author_id",
+    "likes",
+    "time",
+    "cover"
+  ]);
+  assert.equal("id" in result.notes[0], false, "user_posts.js must not include id in output");
+  assert.equal(result.notes[0].cover, "https://img.example/user-cover.jpg");
+  assert.equal(sandbox.__bbBrowserXhsTokenCache["69aa7160000000001b01634f"], "tok_user_1");
+
+  // Missing arg
+  const errMissing = plain(await runAdapter("user_posts", {}, context));
+  assert.equal(errMissing.error, "Missing argument: user_id");
+
+  // Fetch failure
+  const failCtx = createMockContext({
+    stores: new Map([["user", { loggedIn: true }]]),
+    fetch: async () => ({ ok: false, status: 500, text: async () => "" })
+  });
+  const errFetch = plain(await runAdapter("user_posts", { user_id: "u789" }, failCtx.context));
+  assert.equal(errFetch.error, "Request failed: 500");
+});
+
+test("note.js and comments.js resolve token cached by search.js across invocations in one tab", async () => {
+  const noteId = "69aa7160000000001b016350";
+  const token = "tok_cached_from_search";
+
+  const noteStore = {
+    noteDetailMap: {},
+    setCurrentNoteId() {},
+    async getNoteDetailByNoteId(id) {
+      this.noteDetailMap[id] = {
+        note: {
+          noteId: id,
+          xsecToken: token,
+          title: "Cached Note Title",
+          desc: "Body text",
+          type: "normal",
+          user: { nickname: "Dave", userId: "u999" },
+          interactInfo: {
+            likedCount: "10",
+            commentCount: "2",
+            collectedCount: "3",
+            shareCount: "1"
+          },
+          tagList: [{ name: "tag1" }],
+          imageList: [{ urlDefault: "https://img.example/1.jpg" }],
+          time: 1700001000,
+          lastUpdateTime: 1700002000,
+          ipLocation: "Shanghai"
+        },
+        comments: {
+          firstRequestFinish: true,
+          hasMore: false,
+          cursor: "c1",
+          list: [
+            {
+              id: "cm1",
+              userInfo: { nickname: "Eve", userId: "u111" },
+              content: "Nice post!",
+              likeCount: "5",
+              subCommentCount: 1,
+              createTime: 1700003000
+            }
+          ]
+        }
+      };
+    }
+  };
+
+  let sandboxRef;
+  const searchStore = {
+    filters: [{ id: "sort_type", filterTags: [{ id: "general", name: "综合" }] }],
+    searchContext: {},
+    feeds: [],
+    hasMore: false,
+    searchNotes() {
+      const xhr = new sandboxRef.XMLHttpRequest();
+      xhr.open("POST", "https://edith.xiaohongshu.com/api/sns/web/v1/search/notes");
+      xhr.send("{}");
+      xhr.readyState = 4;
+      xhr.responseText = JSON.stringify({
+        success: true,
+        data: {
+          items: [
+            {
+              id: noteId,
+              xsecToken: token,
+              noteCard: { displayTitle: "Cached Note Title", user: { nickname: "Dave", userId: "u999" } }
+            }
+          ],
+          has_more: false
+        }
+      });
+      if (xhr.onreadystatechange) xhr.onreadystatechange();
+    }
+  };
+
+  const { context, sandbox } = createMockContext({
+    stores: new Map([
+      ["user", { loggedIn: true }],
+      ["search", searchStore],
+      ["note", noteStore]
+    ])
+  });
+  sandboxRef = sandbox;
+
+  // 1. Run search.js first -> populates globalThis.__bbBrowserXhsTokenCache
+  const searchRes = plain(await runAdapter("search", { keyword: "cached" }, context));
+  assert.equal(searchRes.count, 1);
+  assert.equal(sandbox.__bbBrowserXhsTokenCache[noteId], token);
+
+  // Clear searchStore.feeds so note.js / comments.js must rely on __bbBrowserXhsTokenCache
+  searchStore.feeds = [];
+
+  // 2. Run note.js with bare note_id
+  const noteRes = plain(await runAdapter("note", { note_id: noteId }, context));
+  assert.deepEqual(Object.keys(noteRes), [
+    "note_id",
+    "xsec_token",
+    "title",
+    "desc",
+    "type",
+    "url",
+    "author",
+    "author_id",
+    "likes",
+    "comments",
+    "collects",
+    "shares",
+    "tags",
+    "images",
+    "created_time",
+    "last_update_time",
+    "ip_location"
+  ]);
+  assert.equal(noteRes.note_id, noteId);
+  assert.equal(noteRes.xsec_token, token);
+  assert.equal(noteRes.title, "Cached Note Title");
+
+  // Clear noteDetailMap before comments.js to ensure token cache resolves again
+  noteStore.noteDetailMap = {};
+
+  // 3. Run comments.js with bare note_id
+  const commentsRes = plain(await runAdapter("comments", { note_id: noteId }, context));
+  assert.deepEqual(Object.keys(commentsRes), ["note_id", "count", "has_more", "cursor", "comments"]);
+  assert.equal(commentsRes.note_id, noteId);
+  assert.equal(commentsRes.count, 1);
+  assert.equal(commentsRes.has_more, false);
+  assert.equal(commentsRes.cursor, "c1");
+  assert.deepEqual(Object.keys(commentsRes.comments[0]), [
+    "id",
+    "author",
+    "author_id",
+    "content",
+    "likes",
+    "sub_comment_count",
+    "created_time"
+  ]);
+  assert.equal(commentsRes.comments[0].content, "Nice post!");
+});
+
+test("running comments.js before feed.js (even with stale globalThis.__bbBrowserXhsHelper) leaves navigate available to feed.js", async () => {
+  const noteId = "69aa7160000000001b016351";
+  const noteStore = {
+    noteDetailMap: {
+      [noteId]: {
+        note: { noteId, xsecToken: "tok_c" },
+        comments: { firstRequestFinish: true, hasMore: false, cursor: null, list: [] }
+      }
+    }
+  };
+  const feedStore = {
+    feeds: [],
+    query: {},
+    async fetchFeeds() {
+      this.feeds = [
+        {
+          id: "69aa7160000000001b016352",
+          xsecToken: "tok_f",
+          noteCard: { displayTitle: "After Nav", user: { nickname: "Frank", userId: "u222" } }
+        }
+      ];
+    }
+  };
+
+  const { context, sandbox, router } = createMockContext({
+    stores: new Map([
+      ["user", { loggedIn: true }],
+      ["note", noteStore],
+      ["feed", feedStore]
+    ])
+  });
+
+  // Simulate a stale function table left on globalThis from an older version
+  sandbox.__bbBrowserXhsHelper = { rememberNoteTokens: () => ({}) };
+
+  // Run comments.js first
+  const commentsRes = plain(
+    await runAdapter("comments", { note_id: `https://www.xiaohongshu.com/explore/${noteId}?xsec_token=tok_c` }, context)
+  );
+  assert.equal(commentsRes.note_id, noteId);
+  assert.equal(commentsRes.count, 0);
+
+  // Now run feed.js when feeds is initially empty -> must call helper.navigate("/explore", ...)
+  const feedRes = plain(await runAdapter("feed", {}, context));
+  assert.equal(feedRes.count, 1);
+  assert.equal(feedRes.notes[0].title, "After Nav");
+  assert.ok(
+    router.pushed.some((loc) => loc.path === "/explore"),
+    "feed.js must have called helper.navigate('/explore')"
+  );
+});
+
+test("me.js uses canonical helper and preserves user output and error shapes", async () => {
+  const { context } = createMockContext({
+    stores: new Map([
+      [
+        "user",
+        {
+          loggedIn: true,
+          userInfo: {
+            nickname: "Grace",
+            redId: "red_grace",
+            desc: "Bio",
+            gender: 1,
+            userId: "u_grace"
+          }
+        }
+      ]
+    ])
+  });
+
+  const user = plain(await runAdapter("me", {}, context));
+  assert.deepEqual(user, {
+    nickname: "Grace",
+    red_id: "red_grace",
+    desc: "Bio",
+    gender: 1,
+    userid: "u_grace",
+    url: "https://www.xiaohongshu.com/user/profile/u_grace"
+  });
+
+  // Error when page not ready
+  const notReady = createMockContext({ pinia: null });
+  const errNotReady = plain(await runAdapter("me", {}, notReady.context));
+  assert.equal(errNotReady.error, "Page not ready");
+
+  // Error when not logged in
+  const loggedOut = createMockContext({ stores: new Map([["user", { loggedIn: false }]]) });
+  const errLoggedOut = plain(await runAdapter("me", {}, loggedOut.context));
+  assert.equal(errLoggedOut.error, "Not logged in");
+});
