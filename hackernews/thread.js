@@ -34,7 +34,31 @@ async function(args) {
   if (urlMatch) itemId = urlMatch[1];
   const parsedDepth = parseInt(args.depth);
   const depthLimit = Math.min(Math.max(Number.isFinite(parsedDepth) ? parsedDepth : 2, 0), 5);
-  const stats = {deleted_dead: 0, depth_truncated: 0, child_limit_truncated: 0};
+  const MAX_COMMENT_FETCHES = 200;
+  let remainingCommentBudget = MAX_COMMENT_FETCHES;
+  const stats = {deleted_dead: 0, depth_truncated: 0, child_limit_truncated: 0, fetch_failed: 0, budget_truncated: 0};
+  const limit = typeof createConcurrencyLimiter === 'function'
+    ? createConcurrencyLimiter(4)
+    : (function(max) {
+        let active = 0;
+        const queue = [];
+        function next() {
+          while (active < max && queue.length > 0) {
+            const entry = queue.shift();
+            active += 1;
+            Promise.resolve().then(entry.fn).then(entry.resolve, entry.reject).finally(function() {
+              active -= 1;
+              next();
+            });
+          }
+        }
+        return function(fn) {
+          return new Promise(function(resolve, reject) {
+            queue.push({fn: fn, resolve: resolve, reject: reject});
+            next();
+          });
+        };
+      })(4);
 
   const itemUrl = 'https://hacker-news.firebaseio.com/v0/item/' + itemId + '.json';
   let resp;
@@ -52,7 +76,7 @@ async function(args) {
   if (!item) return {error: 'Item not found', hint: 'Check the ID: ' + itemId};
   const rootUnavailable = !!(item.deleted || item.dead);
 
-  // Fetch comment tree with bounded depth and fanout for performance.
+  // Fetch comment tree with bounded concurrency, depth, fanout, and total budget.
   async function fetchComments(ids, depth) {
     if (!ids || ids.length === 0) return [];
     if (depth > depthLimit) {
@@ -60,9 +84,33 @@ async function(args) {
       return [];
     }
     if (ids.length > 30) stats.child_limit_truncated += ids.length - 30;
-    const comments = await Promise.all(ids.slice(0, 30).map(async id => {
-      const r = await fetch('https://hacker-news.firebaseio.com/v0/item/' + id + '.json');
-      const c = await r.json();
+    const limitedIds = ids.slice(0, 30);
+    if (remainingCommentBudget <= 0) {
+      stats.budget_truncated += limitedIds.length;
+      return [];
+    }
+    const allowedCount = Math.min(limitedIds.length, remainingCommentBudget);
+    if (limitedIds.length > allowedCount) {
+      stats.budget_truncated += limitedIds.length - allowedCount;
+    }
+    remainingCommentBudget -= allowedCount;
+    const idsToFetch = limitedIds.slice(0, allowedCount);
+
+    const comments = await Promise.all(idsToFetch.map(async id => {
+      const fetched = await limit(async () => {
+        try {
+          const r = await fetch('https://hacker-news.firebaseio.com/v0/item/' + id + '.json');
+          if (!r.ok) return {ok: false};
+          return {ok: true, item: await r.json()};
+        } catch (err) {
+          return {ok: false};
+        }
+      });
+      if (!fetched.ok) {
+        stats.fetch_failed += 1;
+        return null;
+      }
+      const c = fetched.item;
       if (!c || c.deleted || c.dead) {
         stats.deleted_dead += 1;
         return null;
@@ -84,7 +132,7 @@ async function(args) {
     post: {id: item.id, title: item.title, url: item.url || null, hn_url: 'https://news.ycombinator.com/item?id=' + item.id, author: item.by, score: item.score, comments_count: item.descendants || 0, time: item.time, text: item.text},
     comments
   };
-  const partial = rootUnavailable || stats.deleted_dead > 0 || stats.depth_truncated > 0 || stats.child_limit_truncated > 0;
+  const partial = rootUnavailable || stats.deleted_dead > 0 || stats.depth_truncated > 0 || stats.child_limit_truncated > 0 || stats.fetch_failed > 0 || stats.budget_truncated > 0;
   const reason = rootUnavailable ? 'root_unavailable' : (partial ? 'comments_omitted' : 'complete');
 
   return {
@@ -103,12 +151,15 @@ async function(args) {
           root_dead: item.dead ? 1 : 0,
           deleted_dead_omitted: stats.deleted_dead,
           depth_truncated: stats.depth_truncated,
-          child_limit_truncated: stats.child_limit_truncated
+          child_limit_truncated: stats.child_limit_truncated,
+          fetch_failed_omitted: stats.fetch_failed,
+          budget_truncated: stats.budget_truncated,
+          comment_fetch_budget: MAX_COMMENT_FETCHES
         },
         auth: {authenticated_as: 'not_applicable'},
         warnings: rootUnavailable
           ? [{code: 'ROOT_UNAVAILABLE', message: 'The root HN item is deleted or dead; legacy data is preserved but completeness is partial.'}]
-          : (partial ? [{code: 'PARTIAL_COMMENTS', message: 'Some comments were omitted because they were deleted/dead or beyond adapter depth/fanout limits.'}] : undefined)
+          : (partial ? [{code: 'PARTIAL_COMMENTS', message: 'Some comments were omitted because they were deleted/dead, failed to fetch, or exceeded adapter depth/fanout/budget limits.'}] : undefined)
       }
     },
     data

@@ -6,6 +6,7 @@
   "args": {
     "pid": {"required": true, "description": "Podcast ID (URL 中的 ID)"}
   },
+  "max_concurrency": 4,
   "readOnly": true,
   "example": "bb-browser site xiaoyuzhoufm/podcast 626b46ea9cbbf0451cf5a962"
 }
@@ -72,17 +73,33 @@ async function(args) {
     });
   }
 
-  // Step 3: 用 _next/data API 批量拿每集的 playCount / commentCount / favoriteCount
+  // Step 3: 用 _next/data API 批量拿每集的 playCount / commentCount / favoriteCount（限流并发 4）
   if (buildId && episodeList.length > 0) {
-    var fetches = episodeList.slice(0, 20).map(function(ep) {
-      if (!ep.eid) return Promise.resolve(null);
-      var apiUrl = 'https://www.xiaoyuzhoufm.com/_next/data/' + buildId + '/episode/' + ep.eid + '.json?id=' + ep.eid;
-      return fetch(apiUrl, {credentials: 'include'})
-        .then(function(r) { return r.ok ? r.json() : null; })
-        .catch(function() { return null; });
-    });
-
-    var results = await Promise.all(fetches);
+    var targets = episodeList.slice(0, 20);
+    var results = new Array(targets.length);
+    var nextIndex = 0;
+    var concurrency = Math.min(4, targets.length);
+    var workers = [];
+    for (var w = 0; w < concurrency; w++) {
+      workers.push((async function() {
+        while (nextIndex < targets.length) {
+          var idx = nextIndex++;
+          var ep = targets[idx];
+          if (!ep || !ep.eid) {
+            results[idx] = null;
+            continue;
+          }
+          var apiUrl = 'https://www.xiaoyuzhoufm.com/_next/data/' + buildId + '/episode/' + ep.eid + '.json?id=' + ep.eid;
+          try {
+            var r = await fetch(apiUrl, {credentials: 'include'});
+            results[idx] = r.ok ? await r.json() : null;
+          } catch (e) {
+            results[idx] = null;
+          }
+        }
+      })());
+    }
+    await Promise.all(workers);
     for (var k = 0; k < results.length; k++) {
       if (results[k] && results[k].pageProps && results[k].pageProps.episode) {
         var epData = results[k].pageProps.episode;
