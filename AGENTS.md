@@ -27,8 +27,20 @@
 - 同目录共享函数放 `_helper.js`（daemon 会把同目录 `_helper.js` 拼在 adapter 前）。注意 `_helper.js` 不是独立 adapter。
 - 平台支持范围：只维护 Windows 上可验证的行为；纯 macOS/Linux 问题不处理。
 
+### 搜索与列表类 Adapter 规范（Canonical Schema）
+
+- **参数命名**：
+  - 所有 `*/search.js` adapter 的 `@meta.args` 必须使用规范参数名 `query`（必填）与 `count`（可选），禁止声明 `keyword`、`q`、`max` 或 `limit`。
+  - 列表/分页类 adapter 的条数上限参数统一使用 `count`，禁止声明 `max` 或 `limit`。
+  - 向后兼容：迁移过的 adapter 正文需继续读取历史别名（如 `args.query || args.keyword`、`args.query || args.q`、`args.count ?? args.max ?? args.limit`），确保旧脚本不中断。
+- **搜索结果结构**：
+  - 搜索 adapter 正常返回对象应包含 `query`（查询词）、`count`（当前返回条目数，整数）以及结果列表字段（优先 `results`，或保留既有领域键名如 `posts` / `videos` / `notes` / `jobs` / `packages` / `books`）。
+  - 迁移期间保留既有领域键名与兼容计数键（如 `youtube/search` 同时返回 `count` 与 `resultCount`，`instagram/search` 同时返回 `count` 与 `user_count`/`hashtag_count`）。
+- **Pinix Carrier**：试点 adapter（如 `hackernews/top`、`hackernews/thread`、`reddit/search`、`reddit/thread`）继续返回 `{ __pinix_site_result, data }` 以兼容 `pinix-edge`；`bb-browser` 默认自动解包 `data` 并通过 `--raw-envelope` 暴露原始 carrier。
+
 ## 本地校验
 
+- 目录契约测试（无需 `PINIX_EDGE_REPO`）：`node --test test/catalog-contract.test.mjs`，全量校验所有 adapter 的 `@meta` 必填字段、规范参数名与 JS 语法。
 - 语法：`node --check` 不能直接跑裸 `async function(args)` 文件；剥离 `@meta` 后用 `new Function('return (' + body + ')')` 或 `vm.Script` 校验，`JSON.parse` 校验 meta。
 - 优先用无副作用的 VM/Node mock 覆盖成功、空结果、非 2xx、网络异常、挑战页/风控页、非法 JSON 等路径；能联网时再用真实页面/daemon 验证关键路径。
 - 涉及 `startPath` / 页面就绪 / 错误提示的行为依赖 bb-browser fork `ID-VerNe/bb-browser`（daemon/CLI），不要在本仓库改 bb-browser 代码。

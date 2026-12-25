@@ -4,8 +4,9 @@
   "description": "Search Weibo posts (mobile site)",
   "domain": "m.weibo.cn",
   "args": {
-    "q": {"required": true, "description": "Search query"},
-    "page": {"required": false, "description": "Page number (default: 1)"}
+    "query": {"required": true, "description": "Search query"},
+    "page": {"required": false, "description": "Page number (default: 1)"},
+    "count": {"required": false, "description": "Max results to return"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -14,11 +15,14 @@
 */
 
 async function(args) {
-  if (!args.q) return {error: 'Missing argument: q'};
+  const query = args.query || args.q;
+  if (!query) return {error: 'Missing argument: query'};
   const page = parseInt(args.page) || 1;
+  const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
+  const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
 
   // Search API for mobile Weibo
-  const resp = await fetch('/api/container/getIndex?containerid=' + encodeURIComponent('100103type=1&q=' + args.q) + '&page=' + page, {
+  const resp = await fetch('/api/container/getIndex?containerid=' + encodeURIComponent('100103type=1&q=' + query) + '&page=' + page, {
     credentials: 'include',
     headers: {
       'MWeibo-Pwa': '1',
@@ -76,10 +80,13 @@ async function(args) {
     }
   }
 
+  const posts = limit !== null ? list.slice(0, limit) : list;
+
   return {
-    q: args.q,
+    query,
+    q: query,
     page,
-    count: list.length,
-    posts: list
+    count: posts.length,
+    posts
   };
 }

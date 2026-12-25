@@ -4,8 +4,9 @@
   "description": "Search Xiaohongshu notes",
   "domain": "www.xiaohongshu.com",
   "args": {
-    "keyword": {"required": true, "description": "Search keyword"},
-    "sort": {"required": false, "description": "Sort: general (default), latest, likes, comments, collects"}
+    "query": {"required": true, "description": "Search query"},
+    "sort": {"required": false, "description": "Sort: general (default), latest, likes, comments, collects"},
+    "count": {"required": false, "description": "Max results to return"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -14,7 +15,10 @@
 */
 
 async function(args) {
-  if (!args.keyword) return { error: "Missing argument: keyword" };
+  const searchKeyword = args.query || args.keyword;
+  if (!searchKeyword) return { error: "Missing argument: query" };
+  const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
+  const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
 
   const sortAliases = {
     general: "general",
@@ -335,8 +339,6 @@ async function(args) {
     return origOpen.apply(this, arguments);
   };
 
-  const searchKeyword = args.keyword;
-
   XMLHttpRequest.prototype.send = function(body) {
     if (String(this.__bbUrl || "").includes("search/notes")) {
       const request = this;
@@ -374,7 +376,7 @@ async function(args) {
 
     router.push({
       path: "/search_result",
-      query: { keyword: args.keyword, source: "web_search_result_notes" }
+      query: { keyword: searchKeyword, source: "web_search_result_notes" }
     }).catch(() => {});
 
     const routeReady = await helper.waitFor(() => {
@@ -397,9 +399,9 @@ async function(args) {
     appliedFilterParams = buildSearchFilters(availableFilters, requestedSort);
     const activeFilters = buildActiveFilters(availableFilters, appliedFilterParams);
 
-    searchStore.mutateSearchValue?.(args.keyword);
+    searchStore.mutateSearchValue?.(searchKeyword);
     if (searchStore.searchContext) {
-      searchStore.searchContext.keyword = args.keyword;
+      searchStore.searchContext.keyword = searchKeyword;
       searchStore.searchContext.page = 1;
       searchStore.searchContext.pageSize = searchStore.searchContext.pageSize || 20;
       searchStore.searchContext.searchId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
@@ -440,9 +442,10 @@ async function(args) {
 
   helper.rememberNoteTokens(rawItems);
 
-  const notes = (Array.isArray(rawItems) ? rawItems : [])
+  const allNotes = (Array.isArray(rawItems) ? rawItems : [])
     .map(helper.mapNoteCardItem)
     .filter((note) => note && /^[a-f0-9]+$/i.test(String(note.note_id)));
+  const notes = limit !== null ? allNotes.slice(0, limit) : allNotes;
 
   if (captured && captured.success === false) {
     return {
@@ -452,7 +455,8 @@ async function(args) {
   }
 
   return {
-    keyword: args.keyword,
+    query: searchKeyword,
+    keyword: searchKeyword,
     sort: requestedSort,
     sort_label: resolveSortLabel(availableFilters, requestedSort),
     count: notes.length,

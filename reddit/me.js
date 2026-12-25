@@ -5,7 +5,8 @@
   "domain": "www.reddit.com",
   "args": {},
   "capabilities": ["network"],
-  "readOnly": true
+  "readOnly": true,
+  "example": "bb-browser site reddit/me"
 }
 */
 

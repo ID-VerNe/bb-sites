@@ -4,7 +4,8 @@
   "description": "Search Douban across movies, books, and music",
   "domain": "www.douban.com",
   "args": {
-    "keyword": {"required": true, "description": "Search keyword (Chinese or English)"}
+    "query": {"required": true, "description": "Search query (Chinese or English)"},
+    "count": {"required": false, "description": "Max results to return"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -13,8 +14,11 @@
 */
 
 async function(args) {
-  if (!args.keyword) return {error: 'Missing argument: keyword'};
-  const q = encodeURIComponent(args.keyword);
+  const query = args.query || args.keyword;
+  if (!query) return {error: 'Missing argument: query'};
+  const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
+  const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
+  const q = encodeURIComponent(query);
 
   // Try the rich search_suggest endpoint (requires www.douban.com origin)
   var resp;
@@ -51,8 +55,10 @@ async function(args) {
         url: c.url
       };
     });
+    if (limit !== null) items = items.slice(0, limit);
     return {
-      keyword: args.keyword,
+      query: query,
+      keyword: query,
       count: items.length,
       results: items,
       suggestions: [],
@@ -79,10 +85,12 @@ async function(args) {
     };
   });
 
+  if (limit !== null) cards = cards.slice(0, limit);
   var suggestions = d.words || [];
 
   return {
-    keyword: args.keyword,
+    query: query,
+    keyword: query,
     count: cards.length,
     results: cards,
     suggestions: suggestions

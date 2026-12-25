@@ -5,7 +5,7 @@
   "domain": "www.youtube.com",
   "args": {
     "id": {"required": false, "description": "Channel ID (UCxxxx) or handle (@name). Defaults to current page channel."},
-    "max": {"required": false, "description": "Max recent videos to return (default: 10)"}
+    "count": {"required": false, "description": "Max recent videos to return (default: 10)"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -19,7 +19,7 @@ async function(args) {
   const context = cfg.INNERTUBE_CONTEXT;
   if (!apiKey || !context) return {error: 'YouTube config not found', hint: 'Make sure you are on youtube.com'};
 
-  const max = Math.min(parseInt(args.max) || 10, 30);
+  const max = Math.min(parseInt(args.count ?? args.max ?? args.limit) || 10, 30);
   let browseId = args.id || '';
 
   // Detect from current page

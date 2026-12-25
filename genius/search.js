@@ -4,7 +4,8 @@
   "description": "Genius 歌曲/歌词搜索",
   "domain": "genius.com",
   "args": {
-    "query": { "type": "string", "required": true, "description": "搜索关键词" }
+    "query": { "type": "string", "required": true, "description": "搜索关键词" },
+    "count": { "type": "number", "required": false, "description": "Max results to return" }
   },
   "readOnly": true,
   "example": "bb-browser site genius/search \"bohemian rhapsody\""
@@ -13,6 +14,8 @@
 
 async function(args) {
   if (!args.query) return { error: 'Missing argument: query', hint: 'Provide a song or artist name to search' };
+  const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
+  const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
 
   const endpoint = 'https://genius.com/api/search/multi';
   const apiUrl = `${endpoint}?q=${encodeURIComponent(args.query)}`;
@@ -93,5 +96,6 @@ async function(args) {
     };
   });
 
-  return { query: args.query, count: results.length, results };
+  const finalResults = limit !== null ? results.slice(0, limit) : results;
+  return { query: args.query, count: finalResults.length, results: finalResults };
 }
