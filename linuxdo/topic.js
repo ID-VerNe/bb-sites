@@ -43,10 +43,9 @@ async function(args) {
   const { data, source } = fetched;
 
   const toText = (html) => {
-    if (!html) return '';
-    const div = document.createElement('div');
-    div.innerHTML = html;
-    return (div.textContent || '').replace(/\s+/g, ' ').trim();
+    if (typeof html !== 'string' || !html) return '';
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    return (doc && doc.body ? doc.body.textContent || '' : '').replace(/\s+/g, ' ').trim();
   };
 
   const posts = (data.post_stream?.posts || []).slice(0, postLimit).map((post) => ({

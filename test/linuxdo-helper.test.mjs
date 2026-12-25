@@ -95,6 +95,12 @@ const SAMPLE_TOPIC_DETAIL = {
   }
 };
 
+class MockDOMParser {
+  parseFromString(html) {
+    return { body: { textContent: String(html).replace(/<[^>]+>/g, " ") } };
+  }
+}
+
 function mockDocument() {
   return {
     createElement() {
@@ -141,6 +147,7 @@ async function loadLinuxdoAdapter(adapterPath, fetchImpl) {
   const context = vm.createContext({
     fetch: fetchImpl,
     document: mockDocument(),
+    DOMParser: MockDOMParser,
     console,
     URL
   });
