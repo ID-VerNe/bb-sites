@@ -29,7 +29,10 @@
 
 ## 本地校验
 
-- 语法：`node --check` 不能直接跑裸 `async function(args)` 文件；剥离 `@meta` 后用 `new Function('return (' + body + ')')` 或 `vm.Script` 校验，`JSON.parse` 校验 meta。
+- CI 等价校验（提交/推分支前运行，与 `.github/workflows/ci.yml` 一致）：
+  - `node scripts/validate-adapters.mjs`（校验所有 adapter 的 `@meta` JSON、必填字段、`name` 匹配与 VM 语法，以及 `_helper.js` 语法）
+  - `node --test test/douban-movie-fallback.test.mjs`（运行独立 Node 单元测试）
+- 语法：`node --check` 不能直接跑裸 `async function(args)` 文件；剥离 `@meta` 后用 `new Function('return (' + body + ')')` 或 `vm.Script` 校验，`JSON.parse` 校验 meta（`scripts/validate-adapters.mjs` 已自动化此检查）。
 - 优先用无副作用的 VM/Node mock 覆盖成功、空结果、非 2xx、网络异常、挑战页/风控页、非法 JSON 等路径；能联网时再用真实页面/daemon 验证关键路径。
 - 涉及 `startPath` / 页面就绪 / 错误提示的行为依赖 bb-browser fork `ID-VerNe/bb-browser`（daemon/CLI），不要在本仓库改 bb-browser 代码。
 

@@ -134,6 +134,18 @@ Keywords `401`, `403`, `unauthorized`, `login`, `sign in` in error/hint trigger 
 
 ## Testing
 
+Run the same zero-dependency validation and test commands that GitHub Actions CI runs:
+
+```bash
+# Validate all adapters (@meta + JS syntax) and _helper.js files
+node scripts/validate-adapters.mjs
+
+# Run standalone Node tests
+node --test test/douban-movie-fallback.test.mjs
+```
+
+To test an adapter live with `bb-browser`:
+
 ```bash
 # Save to local dir
 mkdir -p ~/.bb-browser/sites/myplatform
