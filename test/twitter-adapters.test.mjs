@@ -749,3 +749,98 @@ test("remaining adapters preserve exact missing-ct0 hints, headers, and output s
   assert.equal(tweetsRes.count, 1);
   assert.equal(tweetsRes.tweets[0].text, "user tweet");
 });
+
+test("twitter/_helper.js caches webpack require and single-pass queryId index across repeated and double lookups", async () => {
+  let pushCount = 0;
+  let toStringCounts = Object.create(null);
+
+  const makeMod = (id, body) => ({
+    toString() {
+      toStringCounts[id] = (toStringCounts[id] || 0) + 1;
+      return body;
+    }
+  });
+
+  const webpackModules = {
+    1: makeMod("1", 'function(e){e.exports={queryId:"qid_user_by_sn",operationName:"UserByScreenName"};}'),
+    2: makeMod("2", 'function(e){e.exports={operationName:"UserTweets",queryId:"qid_user_tweets"};}'),
+    3: makeMod("3", 'function(e){e.exports={queryId:"qid_home_latest",operationName:"HomeLatestTimeline"};}'),
+    4: makeMod("4", 'function(e){e.exports={unrelated:true};}')
+  };
+
+  const helperSrc = await readTwitterFile("_helper.js");
+  const tweetsSrc = await readTwitterFile("tweets.js");
+  const followingSrc = await readTwitterFile("following.js");
+  const { body: tweetsBody } = parseMetaAndBody(tweetsSrc, "twitter/tweets.js");
+  const { body: followingBody } = parseMetaAndBody(followingSrc, "twitter/following.js");
+
+  const seenUrls = [];
+  const win = {
+    location: { pathname: "/home" },
+    webpackChunk_twitter_responsive_web: {
+      push(chunk) {
+        pushCount++;
+        chunk[2]({ m: webpackModules });
+      }
+    }
+  };
+
+  const context = vm.createContext({
+    document: { cookie: "ct0=test_ct0_token" },
+    window: win,
+    fetch: async (url) => {
+      seenUrls.push(url);
+      if (url.includes("/UserByScreenName?")) {
+        return jsonResponse({ data: { user: { result: { rest_id: "u42" } } } });
+      }
+      if (url.includes("/UserTweets?")) {
+        return jsonResponse({ data: { user: { result: { timeline_v2: { timeline: { instructions: [] } } } } } });
+      }
+      if (url.includes("/HomeLatestTimeline?")) {
+        return jsonResponse({ data: { home: { home_timeline_urt: { instructions: [] } } } });
+      }
+      throw new Error("unexpected url: " + url);
+    },
+    URL,
+    URLSearchParams,
+    console,
+    setTimeout: (fn) => { fn(); return 0; }
+  });
+
+  vm.runInContext(helperSrc, context, { filename: "twitter/_helper.js" });
+  const tweetsAdapter = vm.runInContext("(" + tweetsBody + ")", context, { filename: "twitter/tweets.js" });
+  const followingAdapter = vm.runInContext("(" + followingBody + ")", context, { filename: "twitter/following.js" });
+
+  // 1. twitter/tweets.js does two lookups (UserByScreenName + UserTweets) -> 1 chunk push, <= 1 scan per module
+  await tweetsAdapter({ screen_name: "alice" });
+  assert.equal(pushCount, 1);
+  assert.deepEqual(plain(toStringCounts), { "1": 1, "2": 1, "3": 1, "4": 1 });
+  assert.ok(seenUrls[0].includes("/qid_user_by_sn/UserByScreenName?"));
+  assert.ok(seenUrls[1].includes("/qid_user_tweets/UserTweets?"));
+
+  // 2. Subsequent adapter call and repeated miss lookups perform 0 extra chunk pushes and 0 toString calls
+  await followingAdapter({});
+  assert.ok(seenUrls[2].includes("/qid_home_latest/HomeLatestTimeline?"));
+  assert.equal(context.findGraphQLQueryId("MissingRelayOp", "fallback_relay"), "fallback_relay");
+  assert.equal(context.findGraphQLQueryId("MissingRelayOp", "fallback_relay"), "fallback_relay");
+  assert.equal(pushCount, 1);
+  assert.deepEqual(plain(toStringCounts), { "1": 1, "2": 1, "3": 1, "4": 1 });
+
+  // 3. Adding a lazy-loaded module to req.m scans only the new module on the next miss
+  webpackModules[5] = makeMod("5", 'function(e){e.exports={queryId:"qid_lazy_op",operationName:"LazyBookmarks"};}');
+  assert.equal(context.findGraphQLQueryId("LazyBookmarks", "fallback_lazy"), "qid_lazy_op");
+  assert.equal(pushCount, 1);
+  assert.deepEqual(plain(toStringCounts), { "1": 1, "2": 1, "3": 1, "4": 1, "5": 1 });
+
+  // 4. invalidateGraphQLQueryId clears cached entry and rescans newly added modules incrementally
+  webpackModules[6] = makeMod("6", 'function(e){e.exports={queryId:"qid_user_tweets_v2",operationName:"UserTweets"};}');
+  context.invalidateGraphQLQueryId("UserTweets");
+  assert.equal(context.findGraphQLQueryId("UserTweets", "fallback_ut"), "qid_user_tweets_v2");
+  assert.equal(pushCount, 1);
+  assert.deepEqual(plain(toStringCounts), { "1": 1, "2": 1, "3": 1, "4": 1, "5": 1, "6": 1 });
+
+  // 5. Invalidating an operation with no newer module clears it and returns fallbackQueryId
+  context.invalidateGraphQLQueryId("UserByScreenName");
+  assert.equal(context.findGraphQLQueryId("UserByScreenName", "fallback_ubsn"), "fallback_ubsn");
+  assert.equal(pushCount, 1);
+});

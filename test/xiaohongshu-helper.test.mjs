@@ -597,3 +597,42 @@ test("me.js uses canonical helper and preserves user output and error shapes", a
   const errLoggedOut = plain(await runAdapter("me", {}, loggedOut.context));
   assert.equal(errLoggedOut.error, "Not logged in");
 });
+
+test("xiaohongshu/_helper.js navigate settles without fixed waitMs sleep and openNoteAndWait polls at 50ms", async () => {
+  const helperSrc = await readXhsFile("_helper.js");
+  assert.doesNotMatch(helperSrc, /await\s+sleep\(waitMs\)/, "navigate must not unconditionally sleep(waitMs)");
+  assert.match(helperSrc, /requireComments\s*\?\s*12000\s*:\s*8000\s*,\s*50\)/, "openNoteAndWait must poll at 50ms");
+
+  // 1. Fast path with real timers: router.push settles immediately -> completes far below 1800ms
+  const realTimerCtx = createMockContext({});
+  realTimerCtx.sandbox.setTimeout = setTimeout;
+  realTimerCtx.sandbox.clearTimeout = clearTimeout;
+  vm.runInContext(helperSrc, realTimerCtx.context, { filename: "xiaohongshu/_helper.js" });
+
+  const t0 = Date.now();
+  const route = plain(await realTimerCtx.context.navigate("/explore/note123", { xsec_token: "tok" }, 1800));
+  const elapsed = Date.now() - t0;
+  assert.equal(route.path, "/explore/note123");
+  assert.ok(elapsed < 300, `Expected fast-path navigate < 300ms, got ${elapsed}ms`);
+
+  // 2. Async route settlement: router.push resolves before currentRoute updates -> 50ms poll catches update quickly
+  const delayedRouter = {
+    currentRoute: { value: { path: "/explore", query: {} } },
+    push(loc) {
+      setTimeout(() => {
+        this.currentRoute.value = { path: loc.path, query: loc.query || {} };
+      }, 40);
+      return Promise.resolve();
+    }
+  };
+  const delayedCtx = createMockContext({ router: delayedRouter });
+  delayedCtx.sandbox.setTimeout = setTimeout;
+  delayedCtx.sandbox.clearTimeout = clearTimeout;
+  vm.runInContext(helperSrc, delayedCtx.context, { filename: "xiaohongshu/_helper.js" });
+
+  const t1 = Date.now();
+  const delayedRoute = plain(await delayedCtx.context.navigate("/explore/note456", {}, 1500));
+  const elapsedDelayed = Date.now() - t1;
+  assert.equal(delayedRoute.path, "/explore/note456");
+  assert.ok(elapsedDelayed < 500, `Expected async-route navigate < 500ms, got ${elapsedDelayed}ms`);
+});

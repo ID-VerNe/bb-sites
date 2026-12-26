@@ -48,13 +48,46 @@ case "$ORDER" in
   *)       echo "错误: 未知排序 '$ORDER'，可选: pubdate, click, stow" >&2; exit 1 ;;
 esac
 
-# 1. 导航到用户空间
-bb-browser open "https://space.bilibili.com/${MID}/video" --tab current > /dev/null 2>&1
-sleep 3
+POLL_INTERVAL="${BB_POLL_INTERVAL:-0.25}"
 
-# 2. 点击排序按钮
-bb-browser eval "document.querySelectorAll('*').forEach(e=>{if(e.children.length===0&&e.textContent.trim()==='${ORDER_LABEL}')e.click()})" > /dev/null 2>&1
-sleep 2
+# 1. 导航到用户空间并轮询页面就绪（0.25s 间隔，上限 5s）
+bb-browser open "https://space.bilibili.com/${MID}/video" --tab current > /dev/null 2>&1
+
+INITIAL_BVID=""
+PAGE_STATE=""
+READY_JS="(()=>{const a=document.querySelector('a[href*=\"/video/BV\"]');if(a){const m=(a.getAttribute('href')||'').match(/BV[a-zA-Z0-9]+/);return 'ready:'+(m?m[0]:'1');}const t=(document.body&&document.body.textContent)||'';if(t.includes('还没有投稿')||t.includes('暂无视频')||t.includes('空间主人设置了隐私'))return 'empty';return '';})()"
+for ((i=0; i<20; i++)); do
+  PAGE_STATE="$(bb-browser eval "$READY_JS" 2>/dev/null || true)"
+  case "$PAGE_STATE" in
+    *ready:*)
+      INITIAL_BVID="$(printf '%s' "$PAGE_STATE" | grep -oE 'BV[a-zA-Z0-9]+' | head -n 1 || true)"
+      break
+      ;;
+    *empty*)
+      break
+      ;;
+  esac
+  if (( i < 19 )); then
+    sleep "$POLL_INTERVAL"
+  fi
+done
+
+# 2. 非默认排序时点击排序按钮并轮询更新（0.25s 间隔，上限 3s）
+if [[ "$ORDER" != "pubdate" && "$PAGE_STATE" != *empty* ]]; then
+  bb-browser eval "document.querySelectorAll('*').forEach(e=>{if(e.children.length===0&&e.textContent.trim()==='${ORDER_LABEL}')e.click()})" > /dev/null 2>&1
+  SORT_JS="(()=>{const a=document.querySelector('a[href*=\"/video/BV\"]');const m=a?(a.getAttribute('href')||'').match(/BV[a-zA-Z0-9]+/):null;const first=m?m[0]:'';if(first&&first!=='${INITIAL_BVID}')return 'updated';const active=Array.from(document.querySelectorAll('*')).some(e=>e.children.length===0&&e.textContent.trim()==='${ORDER_LABEL}'&&(String(e.className||'').includes('active')||e.getAttribute('aria-selected')==='true'||(e.parentElement&&String(e.parentElement.className||'').includes('active'))));return active?'active':'';})()"
+  for ((i=0; i<12; i++)); do
+    SORT_STATE="$(bb-browser eval "$SORT_JS" 2>/dev/null || true)"
+    case "$SORT_STATE" in
+      *updated*|*active*)
+        break
+        ;;
+    esac
+    if (( i < 11 )); then
+      sleep "$POLL_INTERVAL"
+    fi
+  done
+fi
 
 # 3. 从 snapshot 提取视频列表
 bb-browser snapshot --compact --depth 5 2>&1 | python3 "${SCRIPT_DIR}/_parse_user_videos.py" "$MID" "$ORDER" "$COUNT"

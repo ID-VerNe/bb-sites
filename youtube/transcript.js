@@ -44,26 +44,57 @@ async function(args) {
     };
   }
 
+  async function waitForCondition(predicate, timeoutMs, intervalMs = 50) {
+    const deadline = Date.now() + timeoutMs;
+    while (true) {
+      const result = predicate();
+      if (result) return result;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) return null;
+      await new Promise(r => setTimeout(r, Math.min(intervalMs, remaining)));
+    }
+  }
+
   // Expand the transcript panel if hidden
   const wasHidden = panel.getAttribute('visibility') !== 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED';
   if (wasHidden) {
     panel.setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED');
-    await new Promise(r => setTimeout(r, 2000));
+    await waitForCondition(
+      () => panel.querySelectorAll('ytd-transcript-segment-renderer').length > 0,
+      2000,
+      50
+    );
   }
 
   // If language selection needed, click the language dropdown
   if (args.lang && tracks.length > 1) {
     const menuBtn = panel.querySelector('yt-sort-filter-sub-menu-renderer button, #menu button');
     if (menuBtn) {
+      const getSegmentSnapshot = () => {
+        const els = panel.querySelectorAll('ytd-transcript-segment-renderer');
+        if (!els.length) return '';
+        const first = els[0].textContent || '';
+        const last = els[els.length - 1].textContent || '';
+        return els.length + '|' + first + '|' + last;
+      };
+      const prevSnapshot = getSegmentSnapshot();
       menuBtn.click();
-      await new Promise(r => setTimeout(r, 500));
-      const menuItems = panel.querySelectorAll('tp-yt-paper-listbox tp-yt-paper-item, yt-dropdown-menu tp-yt-paper-item');
+      const menuItems = await waitForCondition(() => {
+        const items = panel.querySelectorAll('tp-yt-paper-listbox tp-yt-paper-item, yt-dropdown-menu tp-yt-paper-item');
+        return items.length > 0 ? items : null;
+      }, 500, 50) || [];
+      const trackMatch = tracks.find(t => t.languageCode === args.lang);
       for (const item of menuItems) {
-        const txt = item.textContent?.trim().toLowerCase();
-        const trackMatch = tracks.find(t => t.languageCode === args.lang);
+        const txt = item.textContent?.trim().toLowerCase() || '';
         if (trackMatch && txt.includes(trackMatch.name?.simpleText?.toLowerCase() || args.lang)) {
+          const alreadySelected = item.getAttribute?.('aria-selected') === 'true';
           item.click();
-          await new Promise(r => setTimeout(r, 2000));
+          if (!alreadySelected) {
+            await waitForCondition(() => {
+              const snap = getSegmentSnapshot();
+              return snap && snap !== prevSnapshot;
+            }, 2000, 50);
+          }
           break;
         }
       }
