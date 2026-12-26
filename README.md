@@ -190,25 +190,29 @@ bb-browser site xiaohongshu/user_posts 67c99deb00000000070013e9
 
 ## Writing a Site Adapter
 
-Run `bb-browser guide` for the full development workflow, or read [SKILL.md](SKILL.md).
+Run `bb-browser guide` for the full development workflow, or read [SKILL.md](SKILL.md), [CONTRIBUTING.md](CONTRIBUTING.md), and [DESIGN.md](DESIGN.md).
 
 ```javascript
 /* @meta
 {
-  "name": "platform/command",
-  "description": "What this adapter does",
+  "name": "platform/search",
+  "description": "搜索示例内容 (Search example items: title, url)",
   "domain": "www.example.com",
   "args": {
-    "query": {"required": true, "description": "Search query"}
+    "query": {"required": true, "description": "Search query"},
+    "count": {"required": false, "description": "Max results (default 10)"}
   },
   "readOnly": true,
-  "example": "bb-browser site platform/command value1"
+  "example": "bb-browser site platform/search \"test\" 10"
 }
 */
 
 async function(args) {
-  if (!args.query) return {error: 'Missing argument: query'};
-  const resp = await fetch('/api/search?q=' + encodeURIComponent(args.query), {credentials: 'include'});
+  const query = (args.query || '').trim();
+  if (!query) return {error: 'Missing argument: query'};
+  const count = Math.min(Math.max(parseInt(args.count, 10) || 10, 1), 50);
+  const params = new URLSearchParams({q: query, limit: String(count)});
+  const resp = await fetch('/api/search?' + params.toString(), {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
   return await resp.json();
 }
@@ -216,19 +220,30 @@ async function(args) {
 
 ## Contributing
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for adapter conventions (`@meta` fields, canonical `query`/`count` args, shared `_helper.js` modules, URL/HTML security hardening, and performance budgets).
+
+Before opening a PR, run the local CI checks and sync the README catalog if you added or renamed adapters:
+
+```bash
+node scripts/validate-adapters.mjs   # validate @meta, JS syntax, and _helper.js wrappers
+node scripts/catalog.mjs             # regenerate README.md & README.zh-CN.md catalog tables
+node scripts/catalog.mjs --check     # verify bilingual descriptions and README sync
+node --test                          # run contract, helper, URL-security, and adapter unit tests
+```
+
 ```bash
 # Option A: with gh CLI
 gh repo fork ID-VerNe/bb-sites --clone
 cd bb-sites && git checkout -b feat-mysite
-# add adapter files
+# add adapter files, then run validation & catalog sync above
 git push -u origin feat-mysite
-gh pr create
+gh pr create --repo ID-VerNe/bb-sites --base main
 
 # Option B: with bb-browser (no gh needed)
 bb-browser site github/fork ID-VerNe/bb-sites
 git clone https://github.com/YOUR_USER/bb-sites && cd bb-sites
 git checkout -b feat-mysite
-# add adapter files
+# add adapter files, then run validation & catalog sync above
 git push -u origin feat-mysite
 bb-browser site github/pr-create ID-VerNe/bb-sites --title "feat(mysite): add adapters" --head "YOUR_USER:feat-mysite"
 ```

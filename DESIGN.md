@@ -90,6 +90,8 @@ const doc = new DOMParser().parseFromString(html, 'text/html');
 doc.querySelectorAll('[data-snc]').forEach(container => { ... });
 ```
 
+**安全原则**：解析 HTML 必须使用惰性的 `DOMParser`（`new DOMParser().parseFromString(html, 'text/html')`），**禁止**赋值给 `element.innerHTML`，避免在页面上下文中触发意外资源加载或脚本/事件处理器风险。
+
 **判断方法**：fetch 页面后看 HTML 里有没有数据。如果只有空壳和 `<div id="app">`，那是 CSR，不要解析 DOM。
 
 ### 决策流
@@ -243,9 +245,35 @@ bb-browser site platform/command args
 
 Agent 先看 `error` 判断能否自动处理，再看 `action` 尝试修复，最后把 `hint` 转达给人类。
 
-## Meta 描述格式
+## 共享模块（`_helper.js`）
 
-`@meta.description` 是 Agent 匹配 adapter 的搜索词。用双语格式让中英文搜索都能命中：
+同一平台下多个 adapter 复用的认证头构造、GraphQL queryId 发现、反爬挑战检测、并发限流器等逻辑，统一抽到 `<platform>/_helper.js`（例如 `twitter/_helper.js`、`instagram/_helper.js`、`xiaohongshu/_helper.js`、`linuxdo/_helper.js`、`hackernews/_helper.js`、`xueqiu/_helper.js`）。
+
+运行时 `bb-browser` 会把同目录 `_helper.js` 拼在 adapter 正文之前放入异步 IIFE 包装器执行。`_helper.js` 由 `scripts/validate-adapters.mjs` 统一校验，必须满足：
+- 非空，且不包含 `/* @meta ... */`（不是独立 adapter）
+- 仅使用普通 JS 声明/函数，禁止 ES module 的 `import`/`export`
+- 既能独立编译，也能与同目录每个 adapter 拼接后在运行时包装器中编译通过
+
+## 输入安全与 URL 构造
+
+Adapter 运行在已登录的浏览器上下文中，任何未校验的用户输入都可能放大为路径穿越或跨站请求风险：
+
+- **白名单校验**：对 ID、slug、用户名、URL 等参数先做格式校验（拒绝 `..`、意外 `/`、协议相对 `//` 或非预期域名的 URL），未通过直接返回结构化错误，不发起 `fetch`。
+- **严格编码**：路径段使用 `encodeURIComponent(...)`，查询字符串使用 `URLSearchParams` 构造，避免直接将 `args.*` 拼接进 URL（由 `test/url-security.test.mjs` 覆盖）。
+- **安全解析 HTML**：使用惰性 `DOMParser` 解析不受信任的 HTML，不使用 `innerHTML`。
+
+## 性能与请求预算
+
+Adapter 阻塞的是 Agent 的响应延迟，同时共享用户的浏览器 tab 与站点配额：
+
+- **独立请求并行化**：彼此无依赖的 `fetch` 使用 `Promise.all` / `Promise.allSettled` 并行发出，避免串行 `await`。
+- **扇出并发设上限**：对列表详情或评论树等扇出请求限制并发数（如最大并发 4，参见 `hackernews/_helper.js` 与 `test/bounded-concurrency.test.mjs`），避免压垮 tab 或触发风控限流。
+- **批量分页与遍历预算**：支持分页的接口按需批量拉取；递归评论/子项遍历必须设置硬性预算上限（如 `hackernews/thread.js` 评论预算）。
+- **有上限的短轮询**：等待页面路由或 DOM 状态就绪时，用短间隔（如 50ms）+ 超时上限的轮询替代固定长 `setTimeout`。
+
+## Meta 描述格式与契约
+
+`@meta.description` 是 Agent 匹配 adapter 的搜索词。用双语格式让中英文搜索都能命中（由 `node scripts/catalog.mjs --check` 强制校验，同时用于生成 `README.md` 与 `README.zh-CN.md` 目录）：
 
 ```
 {中文动作} ({English keywords}: {核心返回字段})
@@ -259,13 +287,19 @@ Agent 先看 `error` 判断能否自动处理，再看 `action` 尝试修复，�
 "description": "获取东方财富网股票实时行情"
 ```
 
+此外，所有 adapter 必须声明 `@meta.example`；搜索类（`*/search.js`）参数统一使用 `query` 与 `count`，列表/分页条数上限统一使用 `count`（禁止声明 `keyword`、`q`、`max`、`limit`）。
+
 ## 检查清单
 
 写完一个 adapter 后，过一遍：
 
 - [ ] `@meta.domain` 是浏览器实际落地的域名（打开 URL 确认，注意重定向和子域名）
+- [ ] `@meta` 必填字段齐全（`name`、`description`、`domain`、`args`、`readOnly`、`example`），搜索/列表参数使用规范命名（`query` / `count`）
 - [ ] 所有 fetch 用相对路径（除非目标有 CORS 头）
-- [ ] SSR 站点 → DOM 解析，CSR 站点 → API/JS 函数
+- [ ] SSR 站点 → 惰性 `DOMParser` 解析（禁用 `innerHTML`），CSR 站点 → API/JS 函数
+- [ ] 所有输入参数经过校验与编码（`encodeURIComponent` / `URLSearchParams`），防止路径穿越与参数注入
+- [ ] 独立请求并行化，扇出并发受控（如 ≤ 4），遍历/评论有预算上限，避免固定长 sleep
+- [ ] 同目录复用逻辑抽到 `_helper.js`（无 `@meta`、无 `import`/`export`）
 - [ ] 有反爬检测逻辑，返回 error + hint + action
 - [ ] 搜索结果精简（无大图 URL、无全文、无冗余字段、无 tracking 参数）
 - [ ] 每个返回字段要么能当参数、要么帮 Agent 做决策
@@ -273,3 +307,4 @@ Agent 先看 `error` 判断能否自动处理，再看 `action` 尝试修复，�
 - [ ] 错误有三层（error / hint / action）
 - [ ] description 用双语格式（中文 + English keywords + 字段名）
 - [ ] 如果用了 `globalThis` 缓存 helper，更新后需要清缓存或刷新 tab
+- [ ] 提交前通过 `node scripts/validate-adapters.mjs`、`node scripts/catalog.mjs --check` 与 `node --test`
