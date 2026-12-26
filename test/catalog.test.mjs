@@ -94,4 +94,30 @@ describe("bb-sites catalog validation", () => {
     assert.deepEqual(cleanCheck.errors, []);
     assert.deepEqual(cleanCheck.changedFiles, []);
   });
+
+  it("explicitly excludes fixtures directory and _helper.js files from catalog indexing", () => {
+    const root = makeTempRepo();
+    mkdirSync(join(root, "fixtures", "demo"), { recursive: true });
+    writeFileSync(
+      join(root, "fixtures", "demo", "sample.js"),
+      `/* @meta\n{"name":"fixtures/sample","description":"示例 (Sample fixture)","domain":"demo.example","args":{}}\n*/\nasync function() { return {}; }\n`,
+      "utf8",
+    );
+    mkdirSync(join(root, "demo"), { recursive: true });
+    writeFileSync(
+      join(root, "demo", "_helper.js"),
+      `/* @meta\n{"name":"demo/_helper","description":"示例 (Accidental meta in helper)","domain":"demo.example","args":{}}\n*/\nfunction helperFn() { return 1; }\n`,
+      "utf8",
+    );
+    writeFileSync(
+      join(root, "demo", "search.js"),
+      `/* @meta\n{"name":"demo/search","description":"搜索示例内容 (Search demo items: title, url)","domain":"demo.example","args":{}}\n*/\nasync function() { return { ok: true }; }\n`,
+      "utf8",
+    );
+
+    const scan = scanCatalog(root);
+    assert.deepEqual(scan.errors, []);
+    assert.equal(scan.adapters.length, 1);
+    assert.equal(scan.adapters[0].name, "demo/search");
+  });
 });

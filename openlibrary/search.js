@@ -5,7 +5,7 @@
   "domain": "openlibrary.org",
   "args": {
     "query": {"type": "string", "required": true, "description": "搜索关键词"},
-    "count": {"type": "number", "required": false, "default": 10, "description": "返回数量"}
+    "count": {"type": "number", "required": false, "default": 10, "description": "返回数量", "pattern": "^\\d+$"}
   },
   "readOnly": true,
   "example": "bb-browser site openlibrary/search \"machine learning\""
@@ -13,9 +13,15 @@
 */
 
 async function(args) {
-  const query = encodeURIComponent(args.query);
-  const limit = args.count || 10;
-  const resp = await fetch(`https://openlibrary.org/search.json?q=${query}&limit=${limit}`);
+  if (!args.query) return {error: 'Missing argument: query'};
+  const rawCount = args.count !== undefined && args.count !== null && args.count !== ''
+    ? String(args.count).trim()
+    : '';
+  if (rawCount && !/^\d+$/.test(rawCount)) return {error: 'Invalid argument: count must be numeric'};
+  const parsedLimit = parseInt(rawCount, 10);
+  const limit = Math.min(Math.max(Number.isFinite(parsedLimit) ? parsedLimit : 10, 1), 100);
+  const params = new URLSearchParams({q: String(args.query), limit: String(limit)});
+  const resp = await fetch('https://openlibrary.org/search.json?' + params.toString());
   if (!resp.ok) return {error: 'HTTP ' + resp.status};
   const data = await resp.json();
   return {

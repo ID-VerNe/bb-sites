@@ -5,7 +5,7 @@
   "domain": "www.baidu.com",
   "args": {
     "query": {"required": true, "description": "Search query"},
-    "count": {"required": false, "description": "Number of results (default 10)"}
+    "count": {"required": false, "description": "Number of results (default 10)", "pattern": "^\\d+$"}
   },
   "readOnly": true,
   "example": "bb-browser site baidu/search \"Claude Code\""
@@ -15,9 +15,15 @@
 async function(args) {
   const query = args.query;
   if (!query) return {error: 'query is required'};
-  const count = args.count || 10;
+  const rawCount = args.count !== undefined && args.count !== null && args.count !== ''
+    ? String(args.count).trim()
+    : '';
+  if (rawCount && !/^\d+$/.test(rawCount)) return {error: 'Invalid argument: count must be numeric'};
+  const parsedCount = parseInt(rawCount, 10);
+  const count = Math.min(Math.max(Number.isFinite(parsedCount) ? parsedCount : 10, 1), 50);
 
-  const url = 'https://www.baidu.com/s?wd=' + encodeURIComponent(query) + '&rn=' + count;
+  const params = new URLSearchParams({wd: String(query), rn: String(count)});
+  const url = 'https://www.baidu.com/s?' + params.toString();
   const resp = await fetch(url, {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status};
 

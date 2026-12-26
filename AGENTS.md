@@ -40,7 +40,10 @@
 
 ## 本地校验
 
-- 目录契约测试（无需 `PINIX_EDGE_REPO`）：`node --test test/catalog-contract.test.mjs`，全量校验所有 adapter 的 `@meta` 必填字段、规范参数名与 JS 语法。
+- 与 `.github/workflows/ci.yml` 保持一致，提交前本地运行全部三条 CI 校验命令：
+  - `node scripts/validate-adapters.mjs`：全量校验所有 adapter 的 `@meta` 必填字段与 JS 语法，以及所有 `<platform>/_helper.js`（含独立编译与拼入同目录 adapter 运行时 IIFE 包装的编译校验）。
+  - `node scripts/catalog.mjs --check`：校验目录契约、双语描述与 `README.md` / `README.zh-CN.md` 同步状态。
+  - `node --test`：运行全部独立测试（含目录契约、helper 负例、URL 安全 lint 等；无需 `PINIX_EDGE_REPO`）。
 - 语法：`node --check` 不能直接跑裸 `async function(args)` 文件；剥离 `@meta` 后用 `new Function('return (' + body + ')')` 或 `vm.Script` 校验，`JSON.parse` 校验 meta。
 - 优先用无副作用的 VM/Node mock 覆盖成功、空结果、非 2xx、网络异常、挑战页/风控页、非法 JSON 等路径；能联网时再用真实页面/daemon 验证关键路径。
 - 涉及 `startPath` / 页面就绪 / 错误提示的行为依赖 bb-browser fork `ID-VerNe/bb-browser`（daemon/CLI），不要在本仓库改 bb-browser 代码。

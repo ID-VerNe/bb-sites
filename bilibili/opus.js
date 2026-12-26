@@ -87,7 +87,7 @@ async function(args) {
           .then(r => r.json())
           .catch(() => null)
       : Promise.resolve(null),
-    fetch('https://api.bilibili.com/x/v2/reply?oid=' + oid + '&type=' + commentType + '&pn=1&ps=5&sort=1', {credentials: 'include'})
+    fetch('https://api.bilibili.com/x/v2/reply?oid=' + encodeURIComponent(oid) + '&type=' + commentType + '&pn=1&ps=5&sort=1', {credentials: 'include'})
       .then(r => r.json())
       .catch(() => null)
   ]);

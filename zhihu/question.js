@@ -4,7 +4,7 @@
   "description": "获取知乎问题详情与高赞回答 (Get Zhihu question details and top answers: title, detail, answers, votes)",
   "domain": "www.zhihu.com",
   "args": {
-    "id": {"required": true, "description": "Question ID (numeric)"},
+    "id": {"required": true, "description": "Question ID (numeric)", "pattern": "^\\d+$"},
     "count": {"required": false, "description": "Number of answers to fetch (default: 5, max: 20)"}
   },
   "capabilities": ["network"],
@@ -15,13 +15,16 @@
 
 async function(args) {
   if (!args.id) return {error: 'Missing argument: id'};
-  const qid = args.id;
-  const count = Math.min(parseInt(args.count) || 5, 20);
+  const qid = String(args.id).trim();
+  if (!/^\d+$/.test(qid)) return {error: 'Invalid argument: id must be numeric'};
+  const parsedCount = parseInt(args.count, 10);
+  const count = Math.min(Math.max(Number.isFinite(parsedCount) ? parsedCount : 5, 1), 20);
+  const safeQid = encodeURIComponent(qid);
 
   // Fetch question detail and answers in parallel
   const [qResp, aResp] = await Promise.all([
-    fetch('https://www.zhihu.com/api/v4/questions/' + qid + '?include=data[*].detail,excerpt,answer_count,follower_count,visit_count,comment_count,topics', {credentials: 'include'}),
-    fetch('https://www.zhihu.com/api/v4/questions/' + qid + '/answers?limit=' + count + '&offset=0&sort_by=default&include=data[*].content,voteup_count,comment_count,author', {credentials: 'include'})
+    fetch('https://www.zhihu.com/api/v4/questions/' + safeQid + '?include=data[*].detail,excerpt,answer_count,follower_count,visit_count,comment_count,topics', {credentials: 'include'}),
+    fetch('https://www.zhihu.com/api/v4/questions/' + safeQid + '/answers?limit=' + count + '&offset=0&sort_by=default&include=data[*].content,voteup_count,comment_count,author', {credentials: 'include'})
   ]);
 
   if (!qResp.ok) return {error: 'HTTP ' + qResp.status + ' fetching question', hint: qResp.status === 404 ? 'Question not found' : 'Not logged in?'};

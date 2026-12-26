@@ -4,7 +4,7 @@
   "description": "获取豆瓣影视详情与热评 (Get Douban movie or TV details: title, rating, director, cast, summary, reviews)",
   "domain": "movie.douban.com",
   "args": {
-    "id": {"required": true, "description": "Douban subject ID (e.g. 1292052 for The Shawshank Redemption)"}
+    "id": {"required": true, "description": "Douban subject ID (e.g. 1292052 for The Shawshank Redemption)", "pattern": "^\\d+$"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -15,6 +15,8 @@
 async function(args) {
   if (!args.id) return {error: 'Missing argument: id'};
   const id = String(args.id).trim();
+  if (!/^\d+$/.test(id)) return {error: 'Invalid argument: id must be numeric'};
+  const safeId = encodeURIComponent(id);
 
   const warnings = [];
   const warn = function(code, message) {
@@ -29,7 +31,7 @@ async function(args) {
 
   // 第一步：同源 JSON。这个端点不经过豆瓣的 sec 反爬校验，是稳定数据源，
   // 片名 / 评分 / 演职员 / 类型 / 地区 / 时长 / 年份 / 可播放性都在这里。
-  const abstractUrl = 'https://movie.douban.com/j/subject_abstract?subject_id=' + id;
+  const abstractUrl = 'https://movie.douban.com/j/subject_abstract?subject_id=' + safeId;
   let s;
   try {
     const apiResp = await fetch(abstractUrl, {credentials: 'include'});
@@ -56,8 +58,8 @@ async function(args) {
   // 第二步与第三步并发：移动端 rexxar API 与详情页 HTML 彼此独立。
   // rexxar 带 Access-Control-Allow-Origin，补简介 / 投票数 / 语言 / 又名 / 上映日期 / 集数；
   // 详情页 HTML 只做可选增强（评分分布 / IMDb / 推荐列表），redirect: 'manual' 让被风控的跨域跳转暴露成 opaqueredirect。
-  const rexxarUrl = 'https://m.douban.com/rexxar/api/v2/' + (s.is_tv ? 'tv' : 'movie') + '/' + id;
-  const pageUrl = 'https://movie.douban.com/subject/' + id + '/';
+  const rexxarUrl = 'https://m.douban.com/rexxar/api/v2/' + (s.is_tv ? 'tv' : 'movie') + '/' + safeId;
+  const pageUrl = 'https://movie.douban.com/subject/' + safeId + '/';
 
   const [rexxarResult, pageResult] = await Promise.all([
     (async function() {
@@ -148,7 +150,7 @@ async function(args) {
 
   // 热门短评兜底：j/subject/<id>/comments 是 JSON 端点，同样不触发 sec 风控。
   if (hotComments.length === 0) {
-    const commentsUrl = 'https://movie.douban.com/j/subject/' + id + '/comments?start=0&limit=5&status=P&sort=new_score';
+    const commentsUrl = 'https://movie.douban.com/j/subject/' + safeId + '/comments?start=0&limit=5&status=P&sort=new_score';
     try {
       const commentsResp = await fetch(commentsUrl, {credentials: 'include'});
       if (!commentsResp.ok) {
