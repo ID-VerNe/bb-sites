@@ -7,9 +7,9 @@
 ```
 1. 逆向 API  →  用 bb-browser network --with-body 抓包
 2. 选择方案  →  根据 API 复杂度选 fetch / eval+headers / pinia store
-3. 写 adapter →  一个 JS 文件，放到对应平台目录
-4. 测试      →  bb-browser site <name> [args]
-5. 提交      →  PR 到 bb-sites 仓库
+3. 写 adapter →  一个 JS 文件放到 <platform>/ 目录（共享逻辑放 _helper.js）
+4. 校验与测试 →  bb-browser site <name> [args] + 本地 CI 三项校验
+5. 提交      →  同步 README 目录并提 PR 到 ID-VerNe/bb-sites:main
 ```
 
 ## Step 1: 逆向 API
@@ -184,54 +184,62 @@ fetch() 直接调能拿到数据？
 ```javascript
 /* @meta
 {
-  "name": "platform/command",
-  "description": "一句话描述",
+  "name": "platform/search",
+  "description": "搜索示例内容 (Search example items: title, url)",
   "domain": "www.example.com",
   "args": {
-    "required_arg": {"required": true, "description": "说明"},
-    "optional_arg": {"required": false, "description": "说明"}
+    "query": {"required": true, "description": "搜索关键词"},
+    "count": {"required": false, "description": "返回条数上限（默认 10）"}
   },
-  "capabilities": ["network"],
   "readOnly": true,
-  "example": "bb-browser site platform/command value1"
+  "example": "bb-browser site platform/search \"test\" 10"
 }
 */
 
 async function(args) {
-  if (!args.required_arg) return {error: 'Missing argument: required_arg'};
-  // ... 实现 ...
-  return { /* 结构化数据 */ };
+  const query = (args.query || '').trim();
+  if (!query) return {error: 'Missing argument: query'};
+  const count = Math.min(Math.max(parseInt(args.count, 10) || 10, 1), 50);
+  const params = new URLSearchParams({q: query, limit: String(count)});
+  const resp = await fetch('/api/search?' + params.toString(), {credentials: 'include'});
+  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Please log in first'};
+  // ... 解析并返回结构化数据 ...
+  return {query, count: 0, results: []};
 }
 ```
 
 ### 规范
 
-- 一个文件一个操作
-- 放在 `<platform>/` 目录下
-- 错误返回 `{error: '描述', hint: '修复建议'}`
-- 成功返回结构化 JSON（不要返回原始 HTML）
-- 不要硬编码会变的值（webpack module ID 等）
+- **目录与文件**：一个文件一个操作，放在 `<platform>/` 目录下；同目录共享函数放在 `<platform>/_helper.js`（如 `twitter/_helper.js`、`instagram/_helper.js`、`xiaohongshu/_helper.js`、`linuxdo/_helper.js`、`hackernews/_helper.js`）。`_helper.js` 必须非空、**不能**包含 `/* @meta ... */` 与 ES module `import`/`export`。
+- **`@meta` 必填字段**：`name`（与 `<platform>/<command>` 一致）、`description`（双语格式 `{中文动作} ({English keywords}: {fields})`）、`domain`、`args`、`readOnly`、`example`；可选 `startPath`。
+- **搜索与列表参数规范**：所有 `*/search.js` 必须声明 `query`（必填）与 `count`（可选），列表/分页类统一用 `count`，禁止声明 `keyword`、`q`、`max`、`limit`。
+- **错误处理与返回值**：错误返回 `{error: '描述', hint: '修复建议', action?: '可执行命令'}`；成功返回结构化 JSON（不要返回原始 HTML）；不要硬编码会变的值（webpack module ID 等）。
+- **安全规范**：校验用户输入/ID/slug/URL 防止路径穿越或跨站注入，路径段用 `encodeURIComponent(...)`，查询串用 `URLSearchParams`；解析 HTML 必须使用惰性 `new DOMParser().parseFromString(html, 'text/html')`，禁止使用 `innerHTML`。
+- **性能规范**：独立请求用 `Promise.all`/`Promise.allSettled` 并行化；扇出请求限制并发上限（如最大并发 4）；批量分页并给递归遍历/评论设置数量预算上限；优先使用有上限的短轮询（如 50ms）替代固定长 `setTimeout`。
 
-## Step 4: 测试
+## Step 4: 测试与本地校验
 
 ```bash
-# 更新本地 adapter
-cp -r . ~/.bb-browser/bb-sites/
+# 1. 复制到本机私有覆盖目录进行实测（测完记得删除覆盖文件）
+mkdir -p ~/.bb-browser/sites/platform
+cp platform/search.js ~/.bb-browser/sites/platform/
+bb-browser site platform/search "test" 10 --json
 
-# 测试
-bb-browser site platform/command arg1 arg2
-
-# 或者直接 eval 测试 JS 函数
-bb-browser eval "(async()=>{ /* 粘贴 adapter 代码 */ })()"
+# 2. 运行全部本地 CI 校验（零外部依赖）
+node scripts/validate-adapters.mjs   # 校验 @meta、JS 语法与 _helper.js 运行时包装编译
+node scripts/catalog.mjs             # 新增或重命名 adapter 时同步更新 README.md 与 README.zh-CN.md
+node scripts/catalog.mjs --check     # 验证双语描述与 README 同步
+node --test                          # 运行契约、helper、URL 安全与适配器单元测试
 ```
 
 ## Step 5: 提交
 
 ```bash
-git add platform/command.js
-git commit -m "feat(platform): add command adapter"
-git push
-# 然后在 GitHub 提 PR
+git add platform/search.js README.md README.zh-CN.md
+git commit -m "feat(platform): add search adapter"
+git push -u origin <your-branch>
+# 向 ID-VerNe/bb-sites 的 main 分支提 PR
+gh pr create --repo ID-VerNe/bb-sites --base main
 ```
 
 ## 实战案例

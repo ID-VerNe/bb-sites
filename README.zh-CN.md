@@ -128,7 +128,7 @@ bb-browser site reddit/thread <url>        # 带参数运行
 | 小红书 | `xiaohongshu/comments`, `xiaohongshu/feed`, `xiaohongshu/me`, `xiaohongshu/note`, `xiaohongshu/search`, `xiaohongshu/user_posts` | 完整小红书支持 — 资料、首页流、搜索、笔记详情、评论、用户笔记 |
 <!-- END:CATALOG_TABLES -->
 
-> 所有小红书适配器使用 **Pinia Store Actions** — 调用页面自己的 Vue store 函数，走完整的签名 + 拦截器链路。零逆向。
+> 小红书适配器现采用 Pinia store 状态、页面内路由与 SSR 状态解析的混合方案，避免依赖在现网不再稳定触发的旧 XHR 路径。
 
 ## 使用示例
 
@@ -167,27 +167,41 @@ bb-browser site linkedin/search "AI agent"
 bb-browser site youdao/translate hello
 ```
 
+## 小红书使用说明
+
+运行以下命令前，请先打开一个已登录的 `https://www.xiaohongshu.com` 标签页：
+
+- `xiaohongshu/me` 直接读取当前用户 store，不再假设 `/user/me` 一定会触发。
+- `xiaohongshu/feed` 读取首页信息流 store，并缓存 `note_id -> xsec_token` 映射供后续命令复用。
+- `xiaohongshu/search` 导航到真实搜索路由，等待当前 `search/notes` 响应，支持站点原生排序选项（如 `latest`、`likes`、`comments`、`collects`）。
+- `xiaohongshu/note` 与 `xiaohongshu/comments` 需要有效的 `xsec_token`：可直接传完整笔记 URL，或先运行 `feed`、`search`、`user_posts` 写入当前会话缓存。
+- `xiaohongshu/user_posts` 解析主页 SSR 状态，不依赖旧请求假设。
+
 ## 开发适配器
 
-运行 `bb-browser guide` 查看完整开发流程，或阅读 [SKILL.md](SKILL.md)。
+运行 `bb-browser guide` 查看完整开发流程，或阅读 [SKILL.md](SKILL.md)、[CONTRIBUTING.md](CONTRIBUTING.md) 与 [DESIGN.md](DESIGN.md)。
 
 ```javascript
 /* @meta
 {
-  "name": "platform/command",
-  "description": "这个适配器做什么",
+  "name": "platform/search",
+  "description": "搜索示例内容 (Search example items: title, url)",
   "domain": "www.example.com",
   "args": {
-    "query": {"required": true, "description": "搜索关键词"}
+    "query": {"required": true, "description": "搜索关键词"},
+    "count": {"required": false, "description": "返回条数上限（默认 10）"}
   },
   "readOnly": true,
-  "example": "bb-browser site platform/command value1"
+  "example": "bb-browser site platform/search \"test\" 10"
 }
 */
 
 async function(args) {
-  if (!args.query) return {error: 'Missing argument: query'};
-  const resp = await fetch('/api/search?q=' + encodeURIComponent(args.query), {credentials: 'include'});
+  const query = (args.query || '').trim();
+  if (!query) return {error: 'Missing argument: query'};
+  const count = Math.min(Math.max(parseInt(args.count, 10) || 10, 1), 50);
+  const params = new URLSearchParams({q: query, limit: String(count)});
+  const resp = await fetch('/api/search?' + params.toString(), {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
   return await resp.json();
 }
@@ -195,19 +209,30 @@ async function(args) {
 
 ## 贡献
 
+详见 [CONTRIBUTING.md](CONTRIBUTING.md)（包含 `@meta` 必填字段、搜索/列表参数规范、共享 `_helper.js` 模块、URL/HTML 安全规范与性能准则）。
+
+提交 PR 前请在本地运行 CI 校验；新增或重命名适配器后请同步更新 README 目录：
+
+```bash
+node scripts/validate-adapters.mjs   # 校验 @meta、JS 语法与 _helper.js 包装编译
+node scripts/catalog.mjs             # 重新生成 README.md 与 README.zh-CN.md 目录表格
+node scripts/catalog.mjs --check     # 校验双语描述与 README 同步状态
+node --test                          # 运行契约、helper、URL 安全与适配器单元测试
+```
+
 ```bash
 # 方式 A：使用 gh CLI
 gh repo fork ID-VerNe/bb-sites --clone
 cd bb-sites && git checkout -b feat-mysite
-# 添加适配器文件
+# 添加适配器文件，并运行上方校验与目录同步命令
 git push -u origin feat-mysite
-gh pr create
+gh pr create --repo ID-VerNe/bb-sites --base main
 
 # 方式 B：使用 bb-browser（不需要 gh）
 bb-browser site github/fork ID-VerNe/bb-sites
 git clone https://github.com/你的用户名/bb-sites && cd bb-sites
 git checkout -b feat-mysite
-# 添加适配器文件
+# 添加适配器文件，并运行上方校验与目录同步命令
 git push -u origin feat-mysite
 bb-browser site github/pr-create ID-VerNe/bb-sites --title "feat(mysite): 添加适配器" --head "你的用户名:feat-mysite"
 ```
