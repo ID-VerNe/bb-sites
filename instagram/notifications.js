@@ -11,19 +11,13 @@
 */
 
 async function(args) {
-  var csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
-  if (!csrftoken) return {error: 'Not logged in', hint: '请先在浏览器中登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
-  csrftoken = csrftoken.split('=')[1];
+  var auth = getInstagramAuth({contentType: 'application/x-www-form-urlencoded'});
+  if (auth.error) return auth.error;
 
   var resp = await fetch('/api/v1/news/inbox/', {
     method: 'POST',
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      'X-CSRFToken': csrftoken,
-      'X-IG-App-ID': '936619743392459',
-      'X-Requested-With': 'XMLHttpRequest'
-    },
+    headers: auth.headers,
     body: ''
   });
 

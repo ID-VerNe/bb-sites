@@ -15,56 +15,34 @@
 async function(args) {
   const auth = getTwitterAuth({missingCookieHint: 'Not logged into x.com. Open x.com and log in first.'});
   if (auth.error) return auth.error;
-  const _h = auth.headers;
 
   const count = Math.min(parseInt(args.count) || 20, 100);
-  const variables = JSON.stringify({count, includePromotedContent: false});
-  const features = JSON.stringify({
-    rweb_video_screen_enabled: false, profile_label_improvements_pcf_label_in_post_enabled: true,
-    responsive_web_profile_redirect_enabled: false, rweb_tipjar_consumption_enabled: false,
-    verified_phone_label_enabled: false, creator_subscriptions_tweet_preview_api_enabled: true,
-    responsive_web_graphql_timeline_navigation_enabled: true,
-    responsive_web_graphql_skip_user_profile_image_extensions_enabled: false,
-    premium_content_api_read_enabled: false, communities_web_enable_tweet_community_results_fetch: true,
-    c9s_tweet_anatomy_moderator_badge_enabled: true,
-    articles_preview_enabled: true, responsive_web_edit_tweet_api_enabled: true,
-    graphql_is_translatable_rweb_tweet_is_translatable_enabled: true,
-    view_counts_everywhere_api_enabled: true, longform_notetweets_consumption_enabled: true,
-    responsive_web_twitter_article_tweet_consumption_enabled: true,
-    tweet_awards_web_tipping_enabled: false,
-    content_disclosure_indicator_enabled: true, content_disclosure_ai_generated_indicator_enabled: true,
-    freedom_of_speech_not_reach_fetch_enabled: true, standardized_nudges_misinfo: true,
-    tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled: true,
-    longform_notetweets_rich_text_read_enabled: true, longform_notetweets_inline_media_enabled: false,
-    responsive_web_enhance_cards_enabled: false
+  const res = await fetchTwitterGraphQL({
+    operationName: 'Bookmarks',
+    fallbackQueryId: 'Fy0QMy4q_aZCpkO0PnyLYw',
+    variables: {count, includePromotedContent: false},
+    features: TWITTER_TIMELINE_FEATURES,
+    headers: auth.headers,
+    errorHint: 'queryId may have changed. Check network tab on x.com/i/bookmarks.'
   });
-  const queryId = findGraphQLQueryId('Bookmarks', 'Fy0QMy4q_aZCpkO0PnyLYw');
-  const url = '/i/api/graphql/' + queryId + '/Bookmarks?variables=' + encodeURIComponent(variables) + '&features=' + encodeURIComponent(features);
-  const resp = await fetch(url, {headers: _h, credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'queryId may have changed. Check network tab on x.com/i/bookmarks.'};
-  const d = await resp.json();
+  if (!res.ok) return res.error;
+  const d = res.data;
 
   const instructions = d.data?.bookmark_timeline_v2?.timeline?.instructions || d.data?.bookmark_timeline?.timeline?.instructions || [];
   let tweets = [], seen = new Set();
   for (const inst of instructions) {
     for (const entry of (inst.entries || [])) {
-      const r = entry.content?.itemContent?.tweet_results?.result;
-      if (!r) continue;
-      const tw = r.tweet || r;
-      const l = tw.legacy || {};
-      if (!tw.rest_id || seen.has(tw.rest_id)) continue;
-      seen.add(tw.rest_id);
-      const u = tw.core?.user_results?.result;
-      const nt = tw.note_tweet?.note_tweet_results?.result?.text;
-      const screenName = u?.legacy?.screen_name || u?.core?.screen_name;
+      const parsed = unwrapTwitterTweet(entry.content?.itemContent?.tweet_results?.result);
+      if (!parsed || seen.has(parsed.id)) continue;
+      seen.add(parsed.id);
       tweets.push({
-        id: tw.rest_id, author: screenName,
-        name: u?.legacy?.name || u?.core?.name,
-        url: 'https://x.com/' + (screenName || '_') + '/status/' + tw.rest_id,
-        text: nt || l.full_text || '',
-        likes: l.favorite_count, retweets: l.retweet_count,
-        in_reply_to: l.in_reply_to_status_id_str || undefined,
-        created_at: l.created_at
+        id: parsed.id, author: parsed.author,
+        name: parsed.name,
+        url: parsed.url,
+        text: parsed.text,
+        likes: parsed.likes, retweets: parsed.retweets,
+        in_reply_to: parsed.in_reply_to,
+        created_at: parsed.created_at
       });
     }
   }

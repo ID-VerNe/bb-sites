@@ -18,8 +18,11 @@ async function(args) {
   if (!/^\d+$/.test(String(args.pk))) return {error: 'Invalid argument: pk', hint: '帖子 pk ID 必须为纯数字'};
   if (!args.text) return {error: 'Missing argument: text', hint: '请提供评论内容'};
 
-  var csrfMatch = document.cookie.match(/csrftoken=([^;]+)/);
-  if (!csrfMatch) return {error: 'Not logged in', hint: '请先登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
+  var auth = getInstagramAuth({
+    missingCookieHint: '请先登录 Instagram',
+    contentType: 'application/x-www-form-urlencoded'
+  });
+  if (auth.error) return auth.error;
 
   var body = new URLSearchParams();
   body.append('comment_text', args.text);
@@ -27,12 +30,7 @@ async function(args) {
   var resp = await fetch('/api/v1/web/comments/' + encodeURIComponent(args.pk) + '/add/', {
     method: 'POST',
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      'X-CSRFToken': csrfMatch[1],
-      'X-IG-App-ID': '936619743392459',
-      'X-Requested-With': 'XMLHttpRequest'
-    },
+    headers: auth.headers,
     body: body.toString()
   });
 

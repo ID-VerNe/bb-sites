@@ -16,17 +16,12 @@ async function(args) {
   if (!args.pk) return {error: 'Missing argument: pk', hint: '请提供帖子 pk ID'};
   if (!/^\d+$/.test(String(args.pk))) return {error: 'Invalid argument: pk', hint: '帖子 pk ID 必须为纯数字'};
 
-  var csrftoken = document.cookie.split(';').map(function(c){return c.trim()}).find(function(c){return c.startsWith('csrftoken=')});
-  if (!csrftoken) return {error: 'Not logged in', hint: '请先在浏览器中登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
-  csrftoken = csrftoken.split('=')[1];
+  var auth = getInstagramAuth();
+  if (auth.error) return auth.error;
 
   var resp = await fetch('/api/v1/media/' + encodeURIComponent(args.pk) + '/info/', {
     credentials: 'include',
-    headers: {
-      'X-CSRFToken': csrftoken,
-      'X-IG-App-ID': '936619743392459',
-      'X-Requested-With': 'XMLHttpRequest'
-    }
+    headers: auth.headers
   });
 
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: '帖子不存在或已被删除'};

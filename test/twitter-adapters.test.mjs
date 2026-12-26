@@ -844,3 +844,407 @@ test("twitter/_helper.js caches webpack require and single-pass queryId index ac
   assert.equal(context.findGraphQLQueryId("UserByScreenName", "fallback_ubsn"), "fallback_ubsn");
   assert.equal(pushCount, 1);
 });
+
+test("no twitter adapter outside _helper.js duplicates timeline/user features or /i/api/graphql/ assembly", async () => {
+  for (const name of ADAPTER_NAMES) {
+    const src = (await readTwitterFile(name + ".js"))
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/[^\r\n]*/g, "");
+    assert.doesNotMatch(
+      src,
+      /\/i\/api\/graphql\//,
+      `twitter/${name}.js should delegate /i/api/graphql/ URL assembly to twitter/_helper.js`
+    );
+    assert.doesNotMatch(
+      src,
+      /rweb_video_screen_enabled/,
+      `twitter/${name}.js should reuse TWITTER_TIMELINE_FEATURES from twitter/_helper.js`
+    );
+    assert.doesNotMatch(
+      src,
+      /hidden_profile_subscriptions_enabled/,
+      `twitter/${name}.js should reuse TWITTER_USER_BY_SCREEN_NAME_FEATURES from twitter/_helper.js`
+    );
+  }
+});
+
+test("unified 26-flag timeline features are sent by following, for_you, bookmarks, notifications, and tweets", async () => {
+  const cases = [
+    { name: "following", args: {}, op: "HomeLatestTimeline", payload: { data: { home: { home_timeline_urt: { instructions: [] } } } } },
+    { name: "for_you", args: {}, op: "HomeTimeline", payload: { data: { home: { home_timeline_urt: { instructions: [] } } } } },
+    { name: "bookmarks", args: {}, op: "Bookmarks", payload: { data: { bookmark_timeline_v2: { timeline: { instructions: [] } } } } },
+    { name: "notifications", args: {}, op: "NotificationsTimeline", payload: { data: { viewer_v2: { user_results: { result: { notification_timeline: { timeline: { instructions: [] } } } } } } } },
+    { name: "tweets", args: { screen_name: "alice" }, op: "UserTweets", payload: { data: { user: { result: { timeline_v2: { timeline: { instructions: [] } } } } } } }
+  ];
+
+  let referenceFeatures = null;
+  for (const c of cases) {
+    let opUrl = null;
+    const { adapter } = await loadTwitterAdapter(c.name, {
+      fetch: async (url) => {
+        if (url.includes("/UserByScreenName?")) {
+          return jsonResponse({ data: { user: { result: { rest_id: "u1" } } } });
+        }
+        opUrl = url;
+        return jsonResponse(c.payload);
+      }
+    });
+
+    await adapter(c.args);
+    assert.ok(opUrl && opUrl.includes(`/${c.op}?`), `expected ${c.op} request for twitter/${c.name}`);
+    const match = opUrl.match(/features=([^&]+)/);
+    assert.ok(match, `expected features param for twitter/${c.name}`);
+    const features = JSON.parse(decodeURIComponent(match[1]));
+    assert.equal(Object.keys(features).length, 26, `expected 26 timeline flags in twitter/${c.name}`);
+    assert.equal(features.content_disclosure_indicator_enabled, true);
+    assert.equal(features.content_disclosure_ai_generated_indicator_enabled, true);
+    if (!referenceFeatures) {
+      referenceFeatures = features;
+    } else {
+      assert.deepEqual(features, referenceFeatures, `feature flags drifted in twitter/${c.name}`);
+    }
+  }
+});
+
+test("twitter/tweets parses tweets and retweets with exact schema (no name field) and handles UserByScreenName errors", async () => {
+  const { adapter: httpErrAdapter } = await loadTwitterAdapter("tweets", {
+    fetch: async () => jsonResponse({}, false, 503)
+  });
+  const httpErr = plain(await httpErrAdapter({ screen_name: "plantegg" }));
+  assert.deepEqual(httpErr, { error: "Failed to resolve user: HTTP 503" });
+  assert.equal("hint" in httpErr, false);
+
+  const { adapter: notFoundAdapter } = await loadTwitterAdapter("tweets", {
+    fetch: async () => jsonResponse({ data: { user: { result: {} } } })
+  });
+  assert.deepEqual(plain(await notFoundAdapter({ screen_name: "nobody" })), {
+    error: "User not found",
+    hint: "Check spelling: @nobody"
+  });
+
+  const { adapter } = await loadTwitterAdapter("tweets", {
+    fetch: async (url) => {
+      if (url.includes("/UserByScreenName?")) {
+        return jsonResponse({ data: { user: { result: { rest_id: "u42" } } } });
+      }
+      return jsonResponse({
+        data: {
+          user: {
+            result: {
+              timeline_v2: {
+                timeline: {
+                  instructions: [
+                    {
+                      entries: [
+                        {
+                          content: {
+                            itemContent: {
+                              tweet_results: {
+                                result: {
+                                  rest_id: "t1",
+                                  note_tweet: { note_tweet_results: { result: { text: "long user tweet" } } },
+                                  legacy: {
+                                    full_text: "short...",
+                                    favorite_count: 11,
+                                    retweet_count: 3,
+                                    in_reply_to_status_id_str: "t0",
+                                    created_at: "Wed Dec 16 01:00:00 +0000 2026"
+                                  },
+                                  core: { user_results: { result: { legacy: { screen_name: "plantegg", name: "Plantegg" } } } }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          content: {
+                            itemContent: {
+                              tweet_results: {
+                                result: {
+                                  tweet: {
+                                    rest_id: "t2",
+                                    legacy: {
+                                      created_at: "Wed Dec 16 02:00:00 +0000 2026",
+                                      retweeted_status_result: {
+                                        result: {
+                                          tweet: {
+                                            note_tweet: { note_tweet_results: { result: { text: "RT long text" } } },
+                                            legacy: { full_text: "RT short", favorite_count: 99, retweet_count: 20 },
+                                            core: { user_results: { result: { core: { screen_name: "orig_user" } } } }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    core: { user_results: { result: { core: { screen_name: "plantegg" } } } }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+  });
+
+  const res = plain(await adapter({ screen_name: "plantegg" }));
+  assert.deepEqual(res, {
+    screen_name: "plantegg",
+    user_id: "u42",
+    count: 2,
+    tweets: [
+      {
+        id: "t1",
+        type: "tweet",
+        author: "plantegg",
+        url: "https://x.com/plantegg/status/t1",
+        text: "long user tweet",
+        likes: 11,
+        retweets: 3,
+        in_reply_to: "t0",
+        created_at: "Wed Dec 16 01:00:00 +0000 2026"
+      },
+      {
+        id: "t2",
+        type: "retweet",
+        author: "plantegg",
+        url: "https://x.com/plantegg/status/t2",
+        rt_author: "orig_user",
+        text: "RT long text",
+        likes: 99,
+        retweets: 20,
+        created_at: "Wed Dec 16 02:00:00 +0000 2026"
+      }
+    ]
+  });
+});
+
+test("twitter/user preserves UserByScreenName HTTP error hint and not-found response", async () => {
+  const { adapter: httpErrAdapter } = await loadTwitterAdapter("user", {
+    fetch: async () => jsonResponse({}, false, 404)
+  });
+  assert.deepEqual(plain(await httpErrAdapter({ screen_name: "yan5xu" })), {
+    error: "HTTP 404",
+    hint: "queryId may have changed. Check network tab."
+  });
+
+  const { adapter: notFoundAdapter } = await loadTwitterAdapter("user", {
+    fetch: async () => jsonResponse({ data: { user: {} } })
+  });
+  assert.deepEqual(plain(await notFoundAdapter({ screen_name: "missing_user" })), {
+    error: "User not found",
+    hint: "Check spelling: @missing_user"
+  });
+});
+
+test("twitter/bookmarks deduplicates by rest_id and preserves name without type", async () => {
+  const { adapter } = await loadTwitterAdapter("bookmarks", {
+    fetch: async () =>
+      jsonResponse({
+        data: {
+          bookmark_timeline_v2: {
+            timeline: {
+              instructions: [
+                {
+                  entries: [
+                    {
+                      content: {
+                        itemContent: {
+                          tweet_results: {
+                            result: {
+                              rest_id: "b1",
+                              note_tweet: { note_tweet_results: { result: { text: "first copy" } } },
+                              legacy: { full_text: "truncated", favorite_count: 5, retweet_count: 1, created_at: "t1" },
+                              core: { user_results: { result: { legacy: { screen_name: "alice", name: "Alice" } } } }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      content: {
+                        itemContent: {
+                          tweet_results: {
+                            result: {
+                              tweet: {
+                                rest_id: "b1",
+                                legacy: { full_text: "duplicate copy", favorite_count: 99, retweet_count: 99, created_at: "t2" },
+                                core: { user_results: { result: { legacy: { screen_name: "alice", name: "Alice" } } } }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      })
+  });
+
+  const res = plain(await adapter({}));
+  assert.deepEqual(res, {
+    count: 1,
+    tweets: [
+      {
+        id: "b1",
+        author: "alice",
+        name: "Alice",
+        url: "https://x.com/alice/status/b1",
+        text: "first copy",
+        likes: 5,
+        retweets: 1,
+        created_at: "t1"
+      }
+    ]
+  });
+  assert.equal("type" in res.tweets[0], false);
+});
+
+test("twitter/thread deduplicates across pages, keeps 9-flag features, and resolves queryId once", async () => {
+  let findCalls = 0;
+  const seenUrls = [];
+  const { adapter } = await loadTwitterAdapter("thread", {
+    onContextReady(ctx) {
+      const orig = ctx.findGraphQLQueryId;
+      ctx.findGraphQLQueryId = (...a) => {
+        findCalls++;
+        return orig(...a);
+      };
+    },
+    fetch: async (url) => {
+      seenUrls.push(url);
+      if (seenUrls.length === 1) {
+        return jsonResponse({
+          data: {
+            threaded_conversation_with_injections_v2: {
+              instructions: [
+                {
+                  entries: [
+                    {
+                      content: {
+                        itemContent: {
+                          tweet_results: {
+                            result: {
+                              rest_id: "100",
+                              legacy: { full_text: "root", favorite_count: 10, retweet_count: 2, created_at: "t1" },
+                              core: { user_results: { result: { legacy: { screen_name: "op", name: "OP" } } } }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      content: {
+                        entryType: "TimelineTimelineCursor",
+                        cursorType: "Bottom",
+                        value: "cursor-page-2"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        });
+      }
+      return jsonResponse({
+        data: {
+          threaded_conversation_with_injections_v2: {
+            instructions: [
+              {
+                entries: [
+                  {
+                    content: {
+                      items: [
+                        {
+                          item: {
+                            itemContent: {
+                              tweet_results: {
+                                result: {
+                                  rest_id: "100",
+                                  legacy: { full_text: "duplicate root", favorite_count: 10, retweet_count: 2, created_at: "t1" },
+                                  core: { user_results: { result: { legacy: { screen_name: "op" } } } }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          item: {
+                            itemContent: {
+                              tweet_results: {
+                                result: {
+                                  tweet: {
+                                    rest_id: "101",
+                                    legacy: {
+                                      full_text: "reply",
+                                      favorite_count: 3,
+                                      retweet_count: 0,
+                                      in_reply_to_status_id_str: "100",
+                                      created_at: "t2"
+                                    },
+                                    core: { user_results: { result: { core: { screen_name: "replier" } } } }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      });
+    }
+  });
+
+  const res = plain(await adapter({ tweet_id: "https://x.com/op/status/100" }));
+  assert.equal(seenUrls.length, 2);
+  assert.equal(findCalls, 1, "TweetDetail pagination must resolve queryId only once");
+  const featsMatch = seenUrls[0].match(/features=([^&]+)/);
+  const feats = JSON.parse(decodeURIComponent(featsMatch[1]));
+  assert.equal(Object.keys(feats).length, 9);
+  assert.equal(feats.longform_notetweets_inline_media_enabled, true);
+  assert.equal(feats.responsive_web_graphql_exclude_directive_enabled, true);
+
+  assert.deepEqual(res, {
+    tweet_id: "100",
+    count: 2,
+    tweets: [
+      {
+        id: "100",
+        author: "op",
+        text: "root",
+        url: "https://x.com/op/status/100",
+        likes: 10,
+        retweets: 2,
+        created_at: "t1"
+      },
+      {
+        id: "101",
+        author: "replier",
+        text: "reply",
+        url: "https://x.com/replier/status/101",
+        likes: 3,
+        retweets: 0,
+        in_reply_to: "100",
+        created_at: "t2"
+      }
+    ]
+  });
+});
