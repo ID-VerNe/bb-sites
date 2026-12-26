@@ -3,6 +3,7 @@
   "name": "reddit/me",
   "description": "获取当前登录 Reddit 用户信息 (Get current Reddit logged-in user info: name, karma, created)",
   "domain": "www.reddit.com",
+  "strictDomain": true,
   "args": {},
   "capabilities": ["network"],
   "readOnly": true,

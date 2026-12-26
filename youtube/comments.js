@@ -3,6 +3,7 @@
   "name": "youtube/comments",
   "description": "获取 YouTube 视频评论列表 (Get YouTube video comments: author, text, likes, replies, time)",
   "domain": "www.youtube.com",
+  "strictDomain": true,
   "args": {
     "id": {"required": false, "description": "Video ID (defaults to current page video)"},
     "count": {"required": false, "description": "Max comments to return (default: 20)"}

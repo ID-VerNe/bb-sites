@@ -3,6 +3,7 @@
   "name": "instagram/like",
   "description": "点赞帖子 (like post)",
   "domain": "www.instagram.com",
+  "strictDomain": true,
   "args": {
     "pk": {"required": true, "description": "帖子 pk ID", "pattern": "^\\d+$"}
   },

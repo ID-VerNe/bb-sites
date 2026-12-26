@@ -21,15 +21,76 @@ async function(args) {
   const parsedNum = parseInt(rawCount, 10);
   const num = Math.min(Math.max(Number.isFinite(parsedNum) ? parsedNum : 10, 1), 100);
 
+  const openAction = 'bb-browser open https://www.google.com';
+  const currentHost = typeof location !== 'undefined' && location && location.hostname ? location.hostname.toLowerCase() : '';
+  if (currentHost && (/^(accounts|consent)\./i.test(currentHost) || !/(^|\.)google\.[a-z.]+$/i.test(currentHost))) {
+    return {
+      error: 'Unexpected Google tab origin: ' + currentHost,
+      hint: 'Open Google in the browser and complete any sign-in or consent prompt, then retry: ' + openAction,
+      action: openAction
+    };
+  }
+
   // Navigate to search URL and parse rendered DOM instead of fetching HTML
   // (Google returns different HTML for programmatic fetch vs browser navigation)
   const params = new URLSearchParams({q: String(args.query), num: String(num)});
   const url = '/search?' + params.toString();
   const resp = await fetch(url, {credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Make sure a google.com tab is open'};
+  if (!resp.ok) {
+    const isBlocked = resp.status === 401 || resp.status === 403 || resp.status === 429;
+    return {
+      error: isBlocked ? 'Google blocked request (HTTP ' + resp.status + ')' : 'HTTP ' + resp.status,
+      hint: isBlocked
+        ? 'Google returned HTTP ' + resp.status + ' (CAPTCHA, consent, or login wall). Open Google in the browser to verify: ' + openAction
+        : 'Make sure a google.com tab is open: ' + openAction,
+      action: openAction
+    };
+  }
+
+  if (resp.url) {
+    try {
+      const landed = new URL(resp.url);
+      const host = landed.hostname.toLowerCase();
+      const path = landed.pathname.toLowerCase();
+      if (host.startsWith('consent.')) {
+        return {
+          error: 'Google consent wall detected (' + host + ')',
+          hint: 'Open Google in the browser and accept the consent prompt, then retry: ' + openAction,
+          action: openAction
+        };
+      }
+      if (host.startsWith('accounts.') || path.includes('/servicelogin') || path.includes('/signin')) {
+        return {
+          error: 'Redirected to Google login (' + host + ')',
+          hint: 'Open Google in the browser and sign in, then retry: ' + openAction,
+          action: openAction
+        };
+      }
+      if (host.startsWith('sorry.') || path.startsWith('/sorry')) {
+        return {
+          error: 'Google CAPTCHA / unusual traffic verification required',
+          hint: 'Open Google in the browser and complete the CAPTCHA verification, then retry: ' + openAction,
+          action: openAction
+        };
+      }
+      if (!/(^|\.)google\.[a-z.]+$/i.test(host)) {
+        return {
+          error: 'Redirected to unexpected host: ' + host,
+          hint: 'Open Google in the browser and retry: ' + openAction,
+          action: openAction
+        };
+      }
+    } catch (e) {}
+  }
+
   const html = await resp.text();
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
+
+  if (typeof __bbCheckHtmlResponse === 'function') {
+    const runtimeBlock = __bbCheckHtmlResponse(resp, html, doc);
+    if (runtimeBlock) return runtimeBlock;
+  }
 
   // Try multiple selectors — Google changes DOM structure frequently
   const results = [];
@@ -95,6 +156,28 @@ async function(args) {
     seen.add(r.url);
     return true;
   });
+
+  if (unique.length === 0) {
+    const titleText = (doc.title || '').trim();
+    const bodyText = doc.body?.textContent || '';
+    const combined = titleText + ' ' + bodyText;
+    const hasConsentEl = Boolean(doc.querySelector && doc.querySelector('form[action*="consent.google"]'));
+    if (hasConsentEl || /before you continue to google/i.test(combined)) {
+      return {
+        error: 'Google consent wall detected',
+        hint: 'Open Google in the browser and accept the consent prompt, then retry: ' + openAction,
+        action: openAction
+      };
+    }
+    const hasCaptchaEl = Boolean(doc.querySelector && doc.querySelector('#captcha-form, form[action*="/sorry"], .g-recaptcha, iframe[src*="recaptcha"], #cf-challenge-running, #challenge-form, .cf-turnstile'));
+    if (hasCaptchaEl || /^sorry\b/i.test(titleText) || /unusual traffic from your computer network|our systems have detected unusual traffic|i'm not a robot|verify you are human|just a moment\.\.\.|attention required! \| cloudflare|checking your browser/i.test(combined)) {
+      return {
+        error: 'Google CAPTCHA / anti-bot verification page detected',
+        hint: 'Open Google in the browser and complete the verification, then retry: ' + openAction,
+        action: openAction
+      };
+    }
+  }
 
   return {query: args.query, count: unique.length, results: unique};
 }

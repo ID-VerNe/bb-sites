@@ -3,6 +3,7 @@
   "name": "instagram/send-message",
   "description": "发送私信 (send DM text message). thread_id 支持: thread_v2_id, DM URL 里的 ID, 或用户 pk（自动创建对话）",
   "domain": "www.instagram.com",
+  "strictDomain": true,
   "args": {
     "text": {"required": true, "description": "消息内容"},
     "thread_id": {"required": true, "description": "对话 ID 或用户 pk ID"}

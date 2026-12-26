@@ -3,6 +3,7 @@
   "name": "instagram/notifications",
   "description": "获取通知列表 (notifications: text, type, timestamp, profile_name)",
   "domain": "www.instagram.com",
+  "strictDomain": true,
   "args": {},
   "capabilities": ["network"],
   "readOnly": true,

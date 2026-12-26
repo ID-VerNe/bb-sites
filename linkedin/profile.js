@@ -3,6 +3,7 @@
   "name": "linkedin/profile",
   "description": "获取 LinkedIn 用户资料 (Get LinkedIn user profile: name, headline, location, experience, education)",
   "domain": "www.linkedin.com",
+  "strictDomain": true,
   "args": {
     "username": {"required": true, "description": "LinkedIn username (from URL linkedin.com/in/<username>)"}
   },

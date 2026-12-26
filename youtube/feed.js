@@ -3,6 +3,7 @@
   "name": "youtube/feed",
   "description": "获取 YouTube 首页或订阅视频流 (Get YouTube home or subscriptions feed: title, videoId, channel, views, duration)",
   "domain": "www.youtube.com",
+  "strictDomain": true,
   "args": {
     "type": {"required": false, "description": "Feed type: 'home' (default) or 'subscriptions'"},
     "count": {"required": false, "description": "Max videos to return (default: 20)"}

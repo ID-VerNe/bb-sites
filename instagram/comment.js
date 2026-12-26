@@ -3,6 +3,7 @@
   "name": "instagram/comment",
   "description": "评论帖子 (add comment to post)",
   "domain": "www.instagram.com",
+  "strictDomain": true,
   "args": {
     "pk": {"required": true, "description": "帖子 pk ID", "pattern": "^\\d+$"},
     "text": {"required": true, "description": "评论内容"}

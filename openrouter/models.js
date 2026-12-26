@@ -3,6 +3,7 @@
   "name": "openrouter/models",
   "description": "搜索 OpenRouter 模型列表 (Search OpenRouter models: id, name, pricing, context_length)",
   "domain": "openrouter.ai",
+  "strictDomain": true,
   "args": {
     "query": {"required": true, "description": "搜索关键词，匹配模型 ID 或名称"}
   },

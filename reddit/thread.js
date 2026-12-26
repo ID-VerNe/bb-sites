@@ -3,6 +3,7 @@
   "name": "reddit/thread",
   "description": "获取 Reddit 帖子完整讨论树 (Get Reddit thread full discussion tree: title, selftext, score, comments)",
   "domain": "www.reddit.com",
+  "strictDomain": true,
   "args": {
     "url": {"required": true, "description": "Reddit post URL"},
     "depth": {"required": false, "description": "Comment tree depth (default: 10, max: 10)"},

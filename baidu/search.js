@@ -22,14 +22,58 @@ async function(args) {
   const parsedCount = parseInt(rawCount, 10);
   const count = Math.min(Math.max(Number.isFinite(parsedCount) ? parsedCount : 10, 1), 50);
 
+  const openAction = 'bb-browser open https://www.baidu.com';
   const params = new URLSearchParams({wd: String(query), rn: String(count)});
   const url = 'https://www.baidu.com/s?' + params.toString();
   const resp = await fetch(url, {credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status};
+  if (!resp.ok) {
+    const isBlocked = resp.status === 401 || resp.status === 403 || resp.status === 429;
+    return {
+      error: isBlocked ? 'Baidu blocked request (HTTP ' + resp.status + ')' : 'HTTP ' + resp.status,
+      hint: isBlocked
+        ? 'Baidu returned HTTP ' + resp.status + ' (verification or login required). Open Baidu in the browser: ' + openAction
+        : 'Make sure a baidu.com tab is open: ' + openAction,
+      action: openAction
+    };
+  }
+
+  if (resp.url) {
+    try {
+      const landed = new URL(resp.url);
+      const host = landed.hostname.toLowerCase();
+      const path = landed.pathname.toLowerCase();
+      if (host.includes('wappass.baidu.com') || path.includes('/captcha') || path.includes('/v2/sapi/')) {
+        return {
+          error: 'Baidu security verification (CAPTCHA) required',
+          hint: 'Open Baidu in the browser and complete the security verification, then retry: ' + openAction,
+          action: openAction
+        };
+      }
+      if (host.includes('passport.baidu.com') || path.includes('/login')) {
+        return {
+          error: 'Redirected to Baidu login (' + host + ')',
+          hint: 'Open Baidu in the browser and sign in, then retry: ' + openAction,
+          action: openAction
+        };
+      }
+      if (!/(^|\.)baidu\.com$/i.test(host)) {
+        return {
+          error: 'Redirected to unexpected host: ' + host,
+          hint: 'Open Baidu in the browser and retry: ' + openAction,
+          action: openAction
+        };
+      }
+    } catch (e) {}
+  }
 
   const html = await resp.text();
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
+
+  if (typeof __bbCheckHtmlResponse === 'function') {
+    const runtimeBlock = __bbCheckHtmlResponse(resp, html, doc);
+    if (runtimeBlock) return runtimeBlock;
+  }
 
   const containers = doc.querySelectorAll('div.result, div.c-container');
   const results = [];
@@ -74,6 +118,28 @@ async function(args) {
       snippet: snippet.substring(0, 300)
     });
   });
+
+  if (results.length === 0) {
+    const titleText = (doc.title || '').trim();
+    const bodyText = doc.body?.textContent || '';
+    const combined = titleText + ' ' + bodyText;
+    const hasCaptchaEl = Boolean(doc.querySelector && doc.querySelector('#vcode-body, .pass-vcode, .vcode-spin-img, #captcha-form, .g-recaptcha, #cf-challenge-running, #challenge-form, .cf-turnstile, iframe[src*="captcha"]'));
+    if (hasCaptchaEl || /百度安全验证|安全验证|请完成安全验证|请输入验证码|wappass\.baidu\.com|verify you are human|just a moment\.\.\.|attention required! \| cloudflare/i.test(combined)) {
+      return {
+        error: 'Baidu security verification (CAPTCHA) page detected',
+        hint: 'Open Baidu in the browser and complete the security verification, then retry: ' + openAction,
+        action: openAction
+      };
+    }
+    const hasLoginEl = Boolean(doc.querySelector && doc.querySelector('#TANGRAM__PSP_4__form, form[action*="passport.baidu.com"]'));
+    if (hasLoginEl || /百度帐号登录|passport\.baidu\.com/i.test(combined)) {
+      return {
+        error: 'Baidu login wall detected',
+        hint: 'Open Baidu in the browser and sign in, then retry: ' + openAction,
+        action: openAction
+      };
+    }
+  }
 
   return {
     query: query,

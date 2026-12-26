@@ -3,6 +3,7 @@
   "name": "twitter/chat",
   "description": "获取 Twitter 私信对话消息 (Get Twitter DM chat messages: sender, text, time, conversation_id)",
   "domain": "x.com",
+  "strictDomain": true,
   "args": {
     "conversation_id": {"required": true, "description": "Conversation ID (from URL, e.g. 115897222-2741527221)"},
     "count": {"required": false, "description": "Number of messages to return (default 50)"}
