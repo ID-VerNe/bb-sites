@@ -22,10 +22,11 @@ async function waitFor(predicate, timeoutMs = 8000, intervalMs = 250) {
 }
 
 function withTimeout(promise, timeoutMs, message) {
-  return Promise.race([
-    promise,
-    sleep(timeoutMs).then(() => { throw new Error(message); })
-  ]);
+  let timerId;
+  const timeout = new Promise((_, reject) => {
+    timerId = setTimeout(() => reject(new Error(message)), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timerId));
 }
 
 function normalizeUser(user) {
@@ -174,8 +175,16 @@ function resolveNoteIdentity(input) {
 async function navigate(path, query, waitMs = 1500) {
   const router = getRouter();
   if (!router) throw new Error("Router not found");
-  router.push({ path, query }).catch(() => {});
-  await sleep(waitMs);
+  const start = Date.now();
+  try {
+    await withTimeout(Promise.resolve(router.push({ path, query })), waitMs, "Navigation timed out");
+  } catch {}
+  if (router.currentRoute?.value?.path !== path) {
+    const remaining = Math.max(0, waitMs - (Date.now() - start));
+    if (remaining > 0) {
+      await waitFor(() => router.currentRoute?.value?.path === path, remaining, 50);
+    }
+  }
   return router.currentRoute?.value || null;
 }
 
@@ -197,7 +206,7 @@ async function openNoteAndWait(noteId, xsecToken, requireComments = false) {
     const list = current.comments?.list;
     if (Array.isArray(list) && (list.length > 0 || current.comments?.firstRequestFinish)) return toPlain(current);
     return null;
-  }, requireComments ? 12000 : 8000, 250);
+  }, requireComments ? 12000 : 8000, 50);
   if (!detail) throw new Error(requireComments ? "Note comments not loaded" : "Note detail not loaded");
   return detail;
 }

@@ -1,17 +1,78 @@
 // Shared Twitter adapter helpers.
 // Auto-loaded by bb-browser site runtime before each twitter/* adapter.
 
+function _twitterGetQueryCache() {
+  try {
+    if (typeof window === 'undefined' || !window) return null;
+    if (!window.__bbTwitterQueryCache || typeof window.__bbTwitterQueryCache !== 'object') {
+      window.__bbTwitterQueryCache = {
+        webpackRequire: null,
+        queryIds: Object.create(null),
+        scannedModuleIds: new Set()
+      };
+    }
+    return window.__bbTwitterQueryCache;
+  } catch {
+    return null;
+  }
+}
+
 function _twitterGetWebpackRequire() {
+  const cache = _twitterGetQueryCache();
+  if (cache && cache.webpackRequire) return cache.webpackRequire;
   let __webpack_require__;
   window.webpackChunk_twitter_responsive_web.push(
     [['__bb_h_' + Date.now()], {}, (req) => { __webpack_require__ = req; }]
   );
+  if (cache && __webpack_require__) {
+    cache.webpackRequire = __webpack_require__;
+  }
   return __webpack_require__;
+}
+
+function _twitterIndexWebpackModules(req, cache) {
+  if (!req || !req.m) return;
+  const keys = Object.keys(req.m);
+  if (keys.length === cache.scannedModuleIds.size) return;
+  const queryFirstRe = /queryId:\s*"([^"]+)"\s*,\s*operationName:\s*"([^"]+)"/g;
+  const opFirstRe = /operationName:\s*"([^"]+)"\s*,\s*queryId:\s*"([^"]+)"/g;
+  for (let i = 0; i < keys.length; i++) {
+    const id = keys[i];
+    if (cache.scannedModuleIds.has(id)) continue;
+    cache.scannedModuleIds.add(id);
+    try {
+      const mod = req.m[id];
+      if (!mod) continue;
+      const src = mod.toString();
+      if (!src.includes('queryId') || !src.includes('operationName')) continue;
+      let m;
+      queryFirstRe.lastIndex = 0;
+      while ((m = queryFirstRe.exec(src)) !== null) {
+        if (!cache.queryIds[m[2]]) cache.queryIds[m[2]] = m[1];
+      }
+      opFirstRe.lastIndex = 0;
+      while ((m = opFirstRe.exec(src)) !== null) {
+        if (!cache.queryIds[m[1]]) cache.queryIds[m[1]] = m[2];
+      }
+    } catch {}
+  }
 }
 
 function findGraphQLQueryId(operationName, fallbackQueryId) {
   try {
+    const cache = _twitterGetQueryCache();
+    if (cache && cache.queryIds[operationName]) {
+      return cache.queryIds[operationName];
+    }
     const req = _twitterGetWebpackRequire();
+    if (!req || !req.m) return fallbackQueryId;
+    if (cache) {
+      _twitterIndexWebpackModules(req, cache);
+      if (cache.queryIds[operationName]) {
+        return cache.queryIds[operationName];
+      }
+      return fallbackQueryId;
+    }
     const op = operationName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const patterns = [
       new RegExp('queryId:\\s*"([^"]+)"\\s*,\\s*operationName:\\s*"' + op + '"'),
@@ -29,6 +90,23 @@ function findGraphQLQueryId(operationName, fallbackQueryId) {
     }
   } catch {}
   return fallbackQueryId;
+}
+
+function invalidateGraphQLQueryId(operationName) {
+  try {
+    const cache = _twitterGetQueryCache();
+    if (!cache) return;
+    if (operationName) {
+      delete cache.queryIds[operationName];
+    } else {
+      cache.queryIds = Object.create(null);
+      cache.scannedModuleIds.clear();
+    }
+    const req = _twitterGetWebpackRequire();
+    if (req && req.m) {
+      _twitterIndexWebpackModules(req, cache);
+    }
+  } catch {}
 }
 
 function getTwitterCt0() {

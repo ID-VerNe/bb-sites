@@ -25,8 +25,14 @@ async function(args) {
     + '&tag=' + encodeURIComponent(tag)
     + '&page_limit=' + count
     + '&page_start=0';
+  const tagsUrl = 'https://movie.douban.com/j/search_tags?type=' + type + '&source=index';
 
-  const resp = await fetch(url, {credentials: 'include'});
+  const [resp, tagsData] = await Promise.all([
+    fetch(url, {credentials: 'include'}),
+    fetch(tagsUrl, {credentials: 'include'})
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .catch(function() { return null; })
+  ]);
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
   const d = await resp.json();
 
@@ -46,13 +52,7 @@ async function(args) {
     };
   });
 
-  // Also fetch available tags for reference
-  var tagsResp = await fetch('https://movie.douban.com/j/search_tags?type=' + type + '&source=index', {credentials: 'include'});
-  var availableTags = [];
-  if (tagsResp.ok) {
-    var tagsData = await tagsResp.json();
-    availableTags = tagsData.tags || [];
-  }
+  const availableTags = (tagsData && Array.isArray(tagsData.tags)) ? tagsData.tags : [];
 
   return {
     type: type,

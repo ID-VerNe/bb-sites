@@ -6,11 +6,13 @@ import vm from "node:vm";
 const ADAPTER_FILES = [
   "weibo/favorites.js",
   "douban/movie.js",
+  "douban/movie-hot.js",
   "bilibili/video.js",
   "bilibili/me.js",
   "bilibili/opus.js",
   "weibo/user.js",
   "reddit/posts.js",
+  "xiaoyuzhoufm/episode.js",
 ];
 
 function plain(value) {
@@ -45,6 +47,7 @@ async function loadAdapter(relPath, fetchImpl, extraGlobals = {}) {
     fetch: fetchImpl,
     console,
     URL,
+    URLSearchParams,
     setTimeout,
     clearTimeout,
     ...extraGlobals,
@@ -90,7 +93,7 @@ function createWaveTracker(handler, rttMs = 20) {
   };
 }
 
-test("all 7 modified adapters have valid @meta JSON and parse cleanly via vm.Script", async () => {
+test("all 9 modified adapters have valid @meta JSON and parse cleanly via vm.Script", async () => {
   for (const relPath of ADAPTER_FILES) {
     const source = await readFile(new URL("../" + relPath, import.meta.url), "utf8");
     const metaMatch = source.match(/\/\*\s*@meta\s*([\s\S]*?)\*\//);
@@ -542,4 +545,156 @@ test("reddit/posts.js respects limit, skips final sleep, and adapts delay from r
   assert.equal(sleepCalls.length, 19);
   assert.equal(sleepCalls[0], 2000);
   assert.equal(sleepCalls[1], 100);
+});
+
+test("xiaoyuzhoufm/episode.js runs in 1 wave with tab buildId, falls back when absent, and handles 404 stale vs unchanged buildId", async () => {
+  const EPISODE_ID = "69ba2e32f8b8079bfaef73e5";
+  const makeEpisodePayload = (title) => ({
+    pageProps: {
+      episode: {
+        title,
+        podcast: { title: "Pod", pid: "pid1" },
+        playCount: 100,
+        commentCount: 5,
+        favoriteCount: 10,
+        duration: 1800,
+        pubDate: "2026-01-01",
+        shownotes: "",
+      },
+    },
+  });
+
+  // 1. Happy path: window.__NEXT_DATA__.buildId present -> 1 wave, 1 fetch
+  const happyTracker = createWaveTracker(async (url) => {
+    assert.ok(url.includes("/_next/data/tab-build-1/episode/" + EPISODE_ID + ".json"));
+    return jsonResponse(makeEpisodePayload("Tab Build Episode"));
+  }, 20);
+  const happyAdapter = await loadAdapter("xiaoyuzhoufm/episode.js", happyTracker.fetchImpl, {
+    window: { __NEXT_DATA__: { buildId: "tab-build-1" } },
+  });
+  const happyRes = plain(await happyAdapter({ eid: EPISODE_ID }));
+  assert.equal(happyTracker.stats().waves, 1);
+  assert.equal(happyTracker.stats().waveLog[0].length, 1);
+  assert.equal(happyRes.title, "Tab Build Episode");
+  assert.equal(happyRes.durationMin, 30);
+
+  // 2. Fallback when window.__NEXT_DATA__ is absent -> 2 waves (homepage -> episode)
+  const fallbackTracker = createWaveTracker(async (url) => {
+    if (url === "https://www.xiaoyuzhoufm.com/") {
+      return jsonResponse('<html><script id="__NEXT_DATA__">{"buildId":"home-build-2"}</script></html>');
+    }
+    if (url.includes("/_next/data/home-build-2/episode/" + EPISODE_ID + ".json")) {
+      return jsonResponse(makeEpisodePayload("Fallback Episode"));
+    }
+    throw new Error("unexpected url: " + url);
+  }, 20);
+  const fallbackAdapter = await loadAdapter("xiaoyuzhoufm/episode.js", fallbackTracker.fetchImpl, {
+    window: {},
+  });
+  const fallbackRes = plain(await fallbackAdapter({ eid: EPISODE_ID }));
+  assert.equal(fallbackTracker.stats().waves, 2);
+  assert.equal(fallbackRes.title, "Fallback Episode");
+
+  // 3. Stale tab buildId returns 404 -> fetches homepage once -> retries with fresh buildId -> succeeds
+  const staleUrls = [];
+  const staleTracker = createWaveTracker(async (url) => {
+    staleUrls.push(url);
+    if (url.includes("/_next/data/stale-build/episode/")) {
+      return jsonResponse({}, { ok: false, status: 404 });
+    }
+    if (url === "https://www.xiaoyuzhoufm.com/") {
+      return jsonResponse('<html>{"buildId":"fresh-build"}</html>');
+    }
+    if (url.includes("/_next/data/fresh-build/episode/" + EPISODE_ID + ".json")) {
+      return jsonResponse(makeEpisodePayload("Recovered Episode"));
+    }
+    throw new Error("unexpected url: " + url);
+  }, 20);
+  const staleAdapter = await loadAdapter("xiaoyuzhoufm/episode.js", staleTracker.fetchImpl, {
+    window: { __NEXT_DATA__: { buildId: "stale-build" } },
+  });
+  const staleRes = plain(await staleAdapter({ eid: EPISODE_ID }));
+  assert.equal(staleRes.title, "Recovered Episode");
+  assert.equal(staleUrls.length, 3);
+  assert.equal(staleUrls[1], "https://www.xiaoyuzhoufm.com/");
+
+  // 4. Nonexistent episode ID with unchanged buildId -> fetches homepage once, no duplicate episode retry
+  const missingUrls = [];
+  const missingTracker = createWaveTracker(async (url) => {
+    missingUrls.push(url);
+    if (url.includes("/_next/data/current-build/episode/")) {
+      return jsonResponse({}, { ok: false, status: 404 });
+    }
+    if (url === "https://www.xiaoyuzhoufm.com/") {
+      return jsonResponse('<html>{"buildId":"current-build"}</html>');
+    }
+    throw new Error("unexpected url: " + url);
+  }, 20);
+  const missingAdapter = await loadAdapter("xiaoyuzhoufm/episode.js", missingTracker.fetchImpl, {
+    window: { __NEXT_DATA__: { buildId: "current-build" } },
+  });
+  const missingRes = plain(await missingAdapter({ eid: EPISODE_ID }));
+  assert.deepEqual(missingRes, { error: "API HTTP 404" });
+  assert.equal(missingUrls.length, 2, "must not retry /_next/data when buildId is unchanged");
+});
+
+test("douban/movie-hot.js runs search_subjects and search_tags in 1 wave and isolates search_tags errors", async () => {
+  const SUBJECTS = [
+    {
+      id: "123",
+      title: "Test Movie",
+      rate: "8.9",
+      cover: "https://img.example/1.jpg",
+      url: "https://movie.douban.com/subject/123/",
+      playable: true,
+      is_new: false,
+      episodes_info: "",
+    },
+  ];
+
+  // 1. Happy path: 1 wave, maxInFlight === 2
+  const tracker = createWaveTracker(async (url) => {
+    if (url.includes("/j/search_subjects?")) {
+      return jsonResponse({ subjects: SUBJECTS });
+    }
+    if (url.includes("/j/search_tags?")) {
+      return jsonResponse({ tags: ["热门", "最新", "豆瓣高分"] });
+    }
+    throw new Error("unexpected url: " + url);
+  }, 20);
+  const adapter = await loadAdapter("douban/movie-hot.js", tracker.fetchImpl);
+  const res = plain(await adapter({ type: "movie", tag: "豆瓣高分", count: "10" }));
+  assert.equal(tracker.stats().waves, 1);
+  assert.equal(tracker.stats().maxInFlight, 2);
+  assert.equal(res.type, "movie");
+  assert.equal(res.tag, "豆瓣高分");
+  assert.equal(res.count, 1);
+  assert.deepEqual(res.available_tags, ["热门", "最新", "豆瓣高分"]);
+  assert.equal(res.items[0].rating, 8.9);
+
+  // 2. Network error in /j/search_tags is isolated
+  const netErrAdapter = await loadAdapter("douban/movie-hot.js", async (url) => {
+    if (url.includes("/j/search_tags?")) throw new Error("tags network down");
+    return jsonResponse({ subjects: SUBJECTS });
+  });
+  const netErrRes = plain(await netErrAdapter({}));
+  assert.equal(netErrRes.error, undefined);
+  assert.equal(netErrRes.count, 1);
+  assert.deepEqual(netErrRes.available_tags, []);
+
+  // 3. Invalid JSON parse error in /j/search_tags is isolated
+  const parseErrAdapter = await loadAdapter("douban/movie-hot.js", async (url) => {
+    if (url.includes("/j/search_tags?")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => { throw new SyntaxError("Unexpected token <"); },
+      };
+    }
+    return jsonResponse({ subjects: SUBJECTS });
+  });
+  const parseErrRes = plain(await parseErrAdapter({}));
+  assert.equal(parseErrRes.error, undefined);
+  assert.equal(parseErrRes.count, 1);
+  assert.deepEqual(parseErrRes.available_tags, []);
 });

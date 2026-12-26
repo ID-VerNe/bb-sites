@@ -62,31 +62,95 @@ async function(args) {
   const pad = n => String(n).padStart(2, '0');
   const cutoffStr = `${cutoff.getFullYear()}-${pad(cutoff.getMonth()+1)}-${pad(cutoff.getDate())}`;
 
-  // 滚动循环：加载文章直到停止条件
+  // 滚动循环：增量解析文章直到停止条件（避免 O(N^2) 重复扫描与 innerText 回流）
+  const MAX_SCROLL_STEPS = 200;
   const seenIds = new Set();
+  const articles = [];
+  let processedIndex = 0;
   let reachedEnd = false;
   let noNewCount = 0;
 
-  while (true) {
+  function isElementHidden(el) {
+    if (!el) return true;
+    if (el.hidden) return true;
+    const style = el.style;
+    if (style && (style.display === 'none' || style.visibility === 'hidden')) return true;
+    return false;
+  }
+
+  function hasEndOfFeedMarker(cards) {
+    const candidates = [];
+    const lastCard = cards.length > 0 ? cards[cards.length - 1] : null;
+    if (lastCard) {
+      let sib = lastCard.nextElementSibling;
+      while (sib) {
+        candidates.push(sib);
+        sib = sib.nextElementSibling;
+      }
+      const parent = lastCard.parentElement;
+      if (parent && parent.nextElementSibling) {
+        candidates.push(parent.nextElementSibling);
+      }
+    }
+    for (const el of candidates) {
+      if (!isElementHidden(el) && (el.textContent || '').includes('暂无更多内容')) {
+        return true;
+      }
+    }
+    const footers = document.querySelectorAll('.feed-footer, .no-more, .load-more, .loading-more, .list-footer, .empty-tip');
+    for (const el of footers) {
+      if (!isElementHidden(el) && (el.textContent || '').includes('暂无更多内容')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  for (let step = 0; step < MAX_SCROLL_STEPS; step++) {
     const prevSize = seenIds.size;
     let hitCutoff = false;
 
-    for (const card of document.querySelectorAll('.TPLImageTextFeedItem')) {
+    const cards = document.querySelectorAll('.TPLImageTextFeedItem');
+    if (cards.length < processedIndex) {
+      processedIndex = 0;
+    }
+
+    for (let i = processedIndex; i < cards.length; i++) {
+      const card = cards[i];
       const a = card.querySelector('a[href*="sohu.com/a/"]');
       if (!a) continue;
-      const match = a.href.match(/sohu\.com\/a\/(\d+)/);
+      const match = a.href.match(/sohu\.com\/a\/(\d+)_(\d+)/);
       if (!match || seenIds.has(match[1])) continue;
 
       const extraItems = [...(card.querySelector('.extra-info-list')?.querySelectorAll('.extra-info-item') || [])]
         .map(el => el.textContent.trim());
-      const dateStr = parseDate(extraItems[0] || '');
+      const publishedAt = parseDate(extraItems[0] || '');
 
-      if (dateStr && dateStr < cutoffStr) { hitCutoff = true; break; }
+      if (publishedAt && publishedAt < cutoffStr) { hitCutoff = true; break; }
       seenIds.add(match[1]);
+
+      const title = (card.querySelector('.item-text-content-title')?.textContent || '')
+        .replace(/\s+/g, ' ').trim().slice(0, 100);
+      const img = a.querySelector('img');
+      const cover = (img?.src || img?.dataset?.src || '').replace(/^\/\//, 'https://');
+      const reads = parseInt(extraItems[1]) || 0;
+      const comments = parseInt(extraItems[2]) || 0;
+
+      articles.push({
+        id: match[1],
+        title,
+        url: 'https://www.sohu.com/a/' + match[1] + '_' + match[2],
+        cover,
+        published_at: publishedAt,
+        reads,
+        comments,
+      });
     }
 
+    processedIndex = cards.length;
+
     if (hitCutoff) break;
-    if (document.body.innerText.includes('暂无更多内容')) { reachedEnd = true; break; }
+    if (hasEndOfFeedMarker(cards)) { reachedEnd = true; break; }
 
     if (seenIds.size === prevSize) {
       noNewCount++;
@@ -95,43 +159,10 @@ async function(args) {
       noNewCount = 0;
     }
 
-    window.scrollBy(0, 3000);
-    await new Promise(r => setTimeout(r, 1500));
-  }
-
-  // 二次遍历：提取完整字段（按 DOM 顺序，遇到超期截止）
-  const articles = [];
-  const seenFinal = new Set();
-
-  for (const card of document.querySelectorAll('.TPLImageTextFeedItem')) {
-    const a = card.querySelector('a[href*="sohu.com/a/"]');
-    if (!a) continue;
-    const match = a.href.match(/sohu\.com\/a\/(\d+)_(\d+)/);
-    if (!match || seenFinal.has(match[1])) continue;
-
-    const extraItems = [...(card.querySelector('.extra-info-list')?.querySelectorAll('.extra-info-item') || [])]
-      .map(el => el.textContent.trim());
-    const publishedAt = parseDate(extraItems[0] || '');
-    if (publishedAt && publishedAt < cutoffStr) break;
-
-    seenFinal.add(match[1]);
-
-    const title = (card.querySelector('.item-text-content-title')?.textContent || '')
-      .replace(/\s+/g, ' ').trim().slice(0, 100);
-    const img = a.querySelector('img');
-    const cover = (img?.src || img?.dataset?.src || '').replace(/^\/\//, 'https://');
-    const reads = parseInt(extraItems[1]) || 0;
-    const comments = parseInt(extraItems[2]) || 0;
-
-    articles.push({
-      id: match[1],
-      title,
-      url: 'https://www.sohu.com/a/' + match[1] + '_' + match[2],
-      cover,
-      published_at: publishedAt,
-      reads,
-      comments,
-    });
+    if (step + 1 < MAX_SCROLL_STEPS) {
+      window.scrollBy(0, 3000);
+      await new Promise(r => setTimeout(r, 1500));
+    }
   }
 
   return {

@@ -15,18 +15,41 @@ async function(args) {
   if (!args.eid) return {error: 'Missing argument: eid'};
   if (!/^[a-fA-F0-9]+$/.test(String(args.eid))) return {error: 'Invalid argument: eid', hint: 'Episode ID must be hexadecimal'};
 
-  // 先从任意小宇宙页面拿 buildId
-  var indexResp = await fetch('https://www.xiaoyuzhoufm.com/', {credentials: 'include'});
-  if (!indexResp.ok) return {error: 'Cannot fetch index: HTTP ' + indexResp.status};
-  var indexHtml = await indexResp.text();
-  var buildMatch = indexHtml.match(/"buildId":"([^"]+)"/);
-  if (!buildMatch) return {error: 'Cannot find buildId'};
-  var buildId = buildMatch[1];
+  async function fetchHomepageBuildId() {
+    var indexResp = await fetch('https://www.xiaoyuzhoufm.com/', {credentials: 'include'});
+    if (!indexResp.ok) return {error: 'Cannot fetch index: HTTP ' + indexResp.status};
+    var indexHtml = await indexResp.text();
+    var buildMatch = indexHtml.match(/"buildId":"([^"]+)"/);
+    if (!buildMatch) return {error: 'Cannot find buildId'};
+    return {buildId: buildMatch[1]};
+  }
+
+  // 优先复用当前 tab 的 __NEXT_DATA__.buildId，缺失时回退拉取首页 HTML
+  var tabBuildId = (typeof window !== 'undefined' && window.__NEXT_DATA__ && window.__NEXT_DATA__.buildId)
+    ? String(window.__NEXT_DATA__.buildId)
+    : null;
+  var usedTabBuildId = Boolean(tabBuildId);
+  var buildId = tabBuildId;
+  if (!buildId) {
+    var buildRes = await fetchHomepageBuildId();
+    if (buildRes.error) return buildRes;
+    buildId = buildRes.buildId;
+  }
 
   // 调 _next/data API
   var epParams = new URLSearchParams({id: String(args.eid)});
-  var apiUrl = 'https://www.xiaoyuzhoufm.com/_next/data/' + encodeURIComponent(buildId) + '/episode/' + encodeURIComponent(args.eid) + '.json?' + epParams.toString();
-  var resp = await fetch(apiUrl, {credentials: 'include'});
+  function buildApiUrl(bid) {
+    return 'https://www.xiaoyuzhoufm.com/_next/data/' + encodeURIComponent(bid) + '/episode/' + encodeURIComponent(args.eid) + '.json?' + epParams.toString();
+  }
+  var resp = await fetch(buildApiUrl(buildId), {credentials: 'include'});
+  if (resp.status === 404 && usedTabBuildId) {
+    var freshRes = await fetchHomepageBuildId();
+    if (freshRes.error) return freshRes;
+    if (freshRes.buildId !== buildId) {
+      buildId = freshRes.buildId;
+      resp = await fetch(buildApiUrl(buildId), {credentials: 'include'});
+    }
+  }
   if (!resp.ok) return {error: 'API HTTP ' + resp.status};
   var data = await resp.json();
   var ep = data.pageProps && data.pageProps.episode;
