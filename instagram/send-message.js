@@ -17,17 +17,11 @@ async function(args) {
   if (!args.text) return {error: 'Missing argument: text', hint: '请提供消息内容'};
   if (!args.thread_id) return {error: 'Missing argument: thread_id', hint: '请提供对话 ID 或用户 pk ID'};
 
-  var csrfMatch = document.cookie.match(/csrftoken=([^;]+)/);
-  if (!csrfMatch) return {error: 'Not logged in', hint: '请先登录 Instagram', action: 'bb-browser open https://www.instagram.com/accounts/login/'};
-  var csrf = csrfMatch[1];
+  var auth = getInstagramAuth({missingCookieHint: '请先登录 Instagram'});
+  if (auth.error) return auth.error;
 
-  var fbDtsg = null;
-  try { fbDtsg = require('DTSGInitialData').token; } catch(e) {}
-  if (!fbDtsg) return {error: 'No fb_dtsg token', hint: '请刷新页面后重试', action: 'bb-browser refresh'};
-
-  var lsd = null;
-  try { lsd = require('LSD').token; } catch(e) {}
-  if (!lsd) try { lsd = require('LSDToken').token; } catch(e) {}
+  var tokens = getInstagramRelayTokens();
+  if (tokens.error) return tokens.error;
 
   // Resolve thread_v2_id from whatever ID format was provided.
   // Step 1: Check inbox for matching thread_v2_id or user interop_fbid (URL ID)
@@ -36,7 +30,7 @@ async function(args) {
 
   var inboxResp = await fetch('/api/v1/direct_v2/inbox/?limit=20', {
     credentials: 'include',
-    headers: {'X-CSRFToken': csrf, 'X-IG-App-ID': '936619743392459', 'X-Requested-With': 'XMLHttpRequest'}
+    headers: auth.headers
   });
   if (inboxResp.ok) {
     var inboxData = await inboxResp.json();
@@ -58,7 +52,7 @@ async function(args) {
     createBody.append('recipient_users', JSON.stringify([inputId]));
     var createResp = await fetch('/api/v1/direct_v2/create_group_thread/', {
       method: 'POST', credentials: 'include',
-      headers: {'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRFToken': csrf, 'X-IG-App-ID': '936619743392459', 'X-Requested-With': 'XMLHttpRequest'},
+      headers: buildInstagramHeaders(auth.csrftoken, {contentType: 'application/x-www-form-urlencoded'}),
       body: createBody.toString()
     });
     if (createResp.ok) {
@@ -70,12 +64,6 @@ async function(args) {
   if (!threadIgid) return {error: 'Could not resolve thread', hint: '无法找到或创建对话'};
 
   // Send message via IGDirectTextSendMutation
-  var docId;
-  ['IGDirectTextSendMutation', 'IGDirectTextSendMutation.graphql'].forEach(function(name) {
-    try { var mod = require(name); if (mod && mod.params && mod.params.id && !docId) docId = mod.params.id; } catch(e) {}
-  });
-  if (!docId) docId = '26911679871773184';
-
   var offlineId = String(Math.floor(Math.random() * 9000000000000000000) + 1000000000000000000);
 
   var variables = {
@@ -95,34 +83,19 @@ async function(args) {
     send_attribution: 'igd_web_chat_tab:in_thread'
   };
 
-  var body = new URLSearchParams();
-  body.append('__d', 'www');
-  body.append('__user', '0');
-  body.append('__a', '1');
-  body.append('__comet_req', '7');
-  body.append('fb_dtsg', fbDtsg);
-  if (lsd) body.append('lsd', lsd);
-  body.append('fb_api_caller_class', 'RelayModern');
-  body.append('fb_api_req_friendly_name', 'IGDirectTextSendMutation');
-  body.append('server_timestamps', 'true');
-  body.append('variables', JSON.stringify(variables));
-  body.append('doc_id', docId);
-
-  var headers = {
-    'Content-Type': 'application/x-www-form-urlencoded',
-    'X-CSRFToken': csrf,
-    'X-IG-App-ID': '1217981644879628',
-    'X-Requested-With': 'XMLHttpRequest',
-    'X-FB-Friendly-Name': 'IGDirectTextSendMutation'
-  };
-  if (lsd) headers['X-FB-LSD'] = lsd;
-
-  var resp = await fetch('/api/graphql', {
-    method: 'POST', credentials: 'include', headers: headers, body: body.toString()
+  var res = await fetchInstagramRelayGraphQL({
+    csrftoken: auth.csrftoken,
+    tokens: tokens,
+    queryNames: 'IGDirectTextSendMutation',
+    fallbackDocId: '26911679871773184',
+    friendlyName: 'IGDirectTextSendMutation',
+    includeFriendlyNameHeader: true,
+    appId: '1217981644879628',
+    variables: variables,
+    errorHint: '发送失败'
   });
-
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: '发送失败'};
-  var d = await resp.json();
+  if (!res.ok) return res.error;
+  var d = res.data;
 
   if (d.errors && d.errors.length > 0) {
     return {error: d.errors[0].message || 'Send failed', detail: JSON.stringify(d.errors).substring(0, 300)};

@@ -35,16 +35,15 @@ async function(args) {
   let tweets = [], seen = new Set(), cursor = null, maxPages = 5;
 
   function extractTweet(r) {
-    if (!r) return;
-    const tw = r.tweet || r; const l = tw.legacy || {};
-    if (!tw.rest_id || seen.has(tw.rest_id)) return;
-    seen.add(tw.rest_id);
-    const u = tw.core?.user_results?.result;
-    const nt = tw.note_tweet?.note_tweet_results?.result?.text;
-    const screenName = u?.legacy?.screen_name || u?.core?.screen_name;
-    tweets.push({id: tw.rest_id, author: screenName, text: nt || l.full_text || '',
-      url: 'https://x.com/' + (screenName || '_') + '/status/' + tw.rest_id,
-      likes: l.favorite_count, retweets: l.retweet_count, in_reply_to: l.in_reply_to_status_id_str, created_at: l.created_at});
+    const parsed = unwrapTwitterTweet(r);
+    if (!parsed || seen.has(parsed.id)) return;
+    seen.add(parsed.id);
+    tweets.push({
+      id: parsed.id, author: parsed.author, text: parsed.text,
+      url: parsed.url,
+      likes: parsed.likes, retweets: parsed.retweets,
+      in_reply_to: parsed.in_reply_to, created_at: parsed.created_at
+    });
   }
 
   for (let page = 0; page < maxPages; page++) {
@@ -56,10 +55,17 @@ async function(args) {
     };
     if (cursor) vars.cursor = cursor;
 
-    const url = '/i/api/graphql/' + tweetDetailQueryId + '/TweetDetail?variables=' + encodeURIComponent(JSON.stringify(vars)) + '&features=' + encodeURIComponent(features) + '&fieldToggles=' + encodeURIComponent(fieldToggles);
-    const resp = await fetch(url, {headers: _h, credentials: 'include'});
-    if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Tweet may not exist or queryId expired'};
-    const d = await resp.json();
+    const res = await fetchTwitterGraphQL({
+      operationName: 'TweetDetail',
+      queryId: tweetDetailQueryId,
+      variables: vars,
+      features,
+      fieldToggles,
+      headers: _h,
+      errorHint: 'Tweet may not exist or queryId expired'
+    });
+    if (!res.ok) return res.error;
+    const d = res.data;
 
     const instructions = d.data?.threaded_conversation_with_injections_v2?.instructions || d.data?.tweetResult?.result?.timeline?.instructions || [];
     let nextCursor = null;
