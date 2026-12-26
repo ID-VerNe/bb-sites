@@ -5,7 +5,7 @@
   "domain": "www.google.com",
   "args": {
     "query": {"required": true, "description": "Search query"},
-    "count": {"required": false, "description": "Number of results (default 10)"}
+    "count": {"required": false, "description": "Number of results (default 10)", "pattern": "^\\d+$"}
   },
   "readOnly": true,
   "example": "bb-browser site google/search \"bb-browser\""
@@ -14,11 +14,17 @@
 
 async function(args) {
   if (!args.query) return {error: 'Missing argument: query', hint: 'Provide a search query string'};
-  const num = args.count || 10;
+  const rawCount = args.count !== undefined && args.count !== null && args.count !== ''
+    ? String(args.count).trim()
+    : '';
+  if (rawCount && !/^\d+$/.test(rawCount)) return {error: 'Invalid argument: count must be numeric'};
+  const parsedNum = parseInt(rawCount, 10);
+  const num = Math.min(Math.max(Number.isFinite(parsedNum) ? parsedNum : 10, 1), 100);
 
   // Navigate to search URL and parse rendered DOM instead of fetching HTML
   // (Google returns different HTML for programmatic fetch vs browser navigation)
-  const url = '/search?q=' + encodeURIComponent(args.query) + '&num=' + num;
+  const params = new URLSearchParams({q: String(args.query), num: String(num)});
+  const url = '/search?' + params.toString();
   const resp = await fetch(url, {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Make sure a google.com tab is open'};
   const html = await resp.text();

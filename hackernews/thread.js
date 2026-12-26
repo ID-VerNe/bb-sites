@@ -5,7 +5,7 @@
   "domain": "hacker-news.firebaseio.com",
   "startPath": "/v0/topstories.json",
   "args": {
-    "id": {"required": true, "description": "HN item ID or URL"},
+    "id": {"required": true, "description": "HN item ID or URL", "pattern": "^(?:\\d+|https?:\\/\\/news\\.ycombinator\\.com\\/item\\?(?:[^#]*&)?id=\\d+(?:[&#].*)?)$"},
     "depth": {"required": false, "description": "Comment tree depth (default: 2, max: 5)"}
   },
   "params": {
@@ -29,9 +29,23 @@
 
 async function(args) {
   if (args.id === undefined || args.id === null || args.id === '') return {error: 'Missing argument: id', hint: 'Provide an HN item ID or item URL'};
-  let itemId = String(args.id);
-  const urlMatch = itemId.match(/id=(\d+)/);
-  if (urlMatch) itemId = urlMatch[1];
+  let itemId = String(args.id).trim();
+  if (/^https?:\/\//i.test(itemId)) {
+    let parsed;
+    try {
+      parsed = new URL(itemId);
+    } catch (e) {
+      return {error: 'Invalid argument: id', hint: 'Provide a numeric HN item ID or news.ycombinator.com item URL'};
+    }
+    if (parsed.hostname.toLowerCase() !== 'news.ycombinator.com') {
+      return {error: 'Invalid argument: id', hint: 'URL host must be news.ycombinator.com'};
+    }
+    const qId = parsed.searchParams.get('id');
+    itemId = qId ? qId.trim() : '';
+  }
+  if (!/^\d+$/.test(itemId)) {
+    return {error: 'Invalid argument: id', hint: 'Provide a numeric HN item ID or news.ycombinator.com item URL'};
+  }
   const parsedDepth = parseInt(args.depth);
   const depthLimit = Math.min(Math.max(Number.isFinite(parsedDepth) ? parsedDepth : 2, 0), 5);
   const MAX_COMMENT_FETCHES = 200;
@@ -60,7 +74,7 @@ async function(args) {
         };
       })(4);
 
-  const itemUrl = 'https://hacker-news.firebaseio.com/v0/item/' + itemId + '.json';
+  const itemUrl = 'https://hacker-news.firebaseio.com/v0/item/' + encodeURIComponent(itemId) + '.json';
   let resp;
   try {
     resp = await fetch(itemUrl);

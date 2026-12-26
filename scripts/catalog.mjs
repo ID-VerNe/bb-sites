@@ -10,8 +10,8 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { HELPER_FILENAME, isSiteDir } from "./adapter-validation.mjs";
 
-const SKIP_DIRS = new Set([".git", ".github", "test", "scripts", "node_modules"]);
 const CJK_RE = /[\u4e00-\u9fff]/;
 const EN_PAREN_RE = /\([^)]*[A-Za-z]{2,}[^)]*\)/;
 const META_RE = /\/\*\s*@meta\s*\n([\s\S]*?)\*\//;
@@ -414,13 +414,13 @@ export function scanCatalog(repoRoot) {
   const errors = [];
 
   for (const entry of entries) {
-    if (!entry.isDirectory() || SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) {
+    if (!entry.isDirectory() || !isSiteDir(entry.name)) {
       continue;
     }
     const platform = entry.name;
     const platformDir = join(repoRoot, platform);
     const files = readdirSync(platformDir)
-      .filter((f) => f.endsWith(".js"))
+      .filter((f) => f.endsWith(".js") && f !== HELPER_FILENAME && !f.startsWith("_"))
       .sort((a, b) => a.localeCompare(b));
 
     for (const file of files) {

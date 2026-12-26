@@ -20,6 +20,33 @@ async function(args) {
   let comment_id = null;
   let post_path = null;
 
+  const extractRedditPathname = (raw) => {
+    if (!raw || raw.startsWith('//')) return null;
+    if (raw.startsWith('/')) {
+      try {
+        const parsed = new URL(raw, 'https://www.reddit.com');
+        if (parsed.origin !== 'https://www.reddit.com') return null;
+        return parsed.pathname;
+      } catch (e) {
+        return null;
+      }
+    }
+    if (/^https?:\/\//i.test(raw)) {
+      try {
+        const parsed = new URL(raw);
+        const host = parsed.hostname.toLowerCase();
+        if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+            (host !== 'reddit.com' && !/^[a-z0-9-]+\.reddit\.com$/.test(host))) {
+          return null;
+        }
+        return parsed.pathname;
+      } catch (e) {
+        return null;
+      }
+    }
+    return null;
+  };
+
   const commentFullname = input.match(/^t1_([a-z0-9]+)$/i);
   if (commentFullname) {
     // 入参是 reddit/thread 输出里的评论 fullname：仅凭评论 ID 无法反查帖子
@@ -32,44 +59,49 @@ async function(args) {
         hint: '仅凭评论 ID 无法定位帖子，请同时传 post（帖子 URL/ID）或评论 URL'
       };
     }
-    const postFullname = postArg.match(/^t3_([a-z0-9]+)$/i);
+    const postFullname = postArg.match(/^t3_([a-z0-9]+)$/);
     if (postFullname) {
       // 没有板块信息时 Reddit 也接受 /comments/<post>/_/<comment>/ 形式
-      post_path = '/comments/' + postFullname[1] + '/';
+      post_path = '/comments/' + encodeURIComponent(postFullname[1]) + '/';
     } else {
-      const postUrlPath = postArg.replace(/https?:\/\/[^/]*/, '').replace(/\?.*/, '');
-      const pm = postUrlPath.match(/(\/r\/[^/]+\/comments\/[^/]+\/)/);
+      const postPathname = extractRedditPathname(postArg);
+      const pm = postPathname ? postPathname.match(/^\/r\/([A-Za-z0-9_]+)\/comments\/([a-z0-9]+)(?:\/|$)/) : null;
       if (!pm) {
         return {
           error: 'Cannot extract post path from post argument',
           hint: 'post 需要是帖子 URL（.../r/sub/comments/POST_ID/...）或 t3_xxx fullname'
         };
       }
-      post_path = pm[1];
+      post_path = '/r/' + encodeURIComponent(pm[1]) + '/comments/' + encodeURIComponent(pm[2]) + '/';
     }
   } else {
-    const path = input.replace(/https?:\/\/[^/]*/, '').replace(/\?.*/, '').replace(/\/*$/, '/');
+    const pathname = extractRedditPathname(input);
+    if (!pathname) {
+      return {error: 'Invalid Reddit comment URL', hint: 'Expected a reddit.com comment URL or /r/sub/comments/POST_ID/... path'};
+    }
+
+    const postMatch = pathname.match(/^\/r\/([A-Za-z0-9_]+)\/comments\/([a-z0-9]+)(\/.*)?$/);
+    if (!postMatch) return {error: 'Cannot extract post path from URL', hint: 'Expected: /r/sub/comments/POST_ID/...'};
+    const rest = postMatch[3] || '';
 
     // 支持的 URL 形态：
     //   /r/sub/comments/POST_ID/comment/COMMENT_ID/    (新 shreddit 样式)
     //   /r/sub/comments/POST_ID/slug/COMMENT_ID/       (旧样式)
-    comment_id = (path.match(/\/comment\/([^/]+)/) || [])[1];
+    comment_id = (rest.match(/^\/comment\/([a-z0-9]+)(?:\/|$)/i) || [])[1];
     if (!comment_id) {
-      const parts = path.match(/\/comments\/[^/]*\/[^/]*\/([^/]*)/);
+      const parts = rest.match(/^\/[^/]+\/([a-z0-9]+)(?:\/|$)/i);
       comment_id = parts ? parts[1] : null;
     }
     if (!comment_id || !/^[a-z0-9]+$/i.test(comment_id)) {
       return {error: 'Cannot extract comment_id from URL', hint: 'Expected: .../comment/<id>/ or .../comments/POST/slug/<id>/'};
     }
 
-    const postMatch = path.match(/(\/r\/[^/]+\/comments\/[^/]+\/)/);
-    if (!postMatch) return {error: 'Cannot extract post path from URL', hint: 'Expected: /r/sub/comments/POST_ID/...'};
-    post_path = postMatch[1];
+    post_path = '/r/' + encodeURIComponent(postMatch[1]) + '/comments/' + encodeURIComponent(postMatch[2]) + '/';
   }
 
   // 聚焦路径必须保留 `_` 占位段：/r/sub/comments/POST/_/COMMENT/.json。
   // 去掉 `_`（/r/sub/comments/POST/COMMENT/.json）会被当成 slug，返回整帖首屏而不含目标评论（#119）。
-  const apiPath = post_path + '_/' + comment_id + '/';
+  const apiPath = post_path + '_/' + encodeURIComponent(comment_id) + '/';
   const resp = await fetch(apiPath + '.json?context=10&raw_json=1', {credentials: 'include'});
   if (!resp.ok) {
     if (resp.status === 403) return {error: 'HTTP 403', hint: 'Reddit 拦截了请求，请确认已在 reddit.com 登录后重试'};

@@ -4,7 +4,7 @@
   "description": "获取 Linux.do 主题详情与回复 (Get Linux.do topic details and replies by id: title, author, posts, likes)",
   "domain": "linux.do",
   "args": {
-    "id": {"required": true, "description": "Linux.do topic id"},
+    "id": {"required": true, "description": "Linux.do topic id", "pattern": "^\\d+$"},
     "posts": {"required": false, "description": "Number of posts to return (default: 20, max: 100)"}
   },
   "capabilities": ["network"],
@@ -18,11 +18,16 @@ async function(args) {
   if (!id) {
     return { error: 'missing required argument "id"' };
   }
+  if (!/^\d+$/.test(id)) {
+    return { error: 'Invalid argument "id": must be numeric' };
+  }
 
-  const postLimit = Math.min(parseInt(args.posts, 10) || 20, 100);
+  const parsedPosts = parseInt(args.posts, 10);
+  const postLimit = Math.min(Math.max(Number.isFinite(parsedPosts) ? parsedPosts : 20, 1), 100);
+  const safeId = encodeURIComponent(id);
   const endpoints = [
-    `https://linux.do/t/${id}.json`,
-    `https://linux.do/t/topic/${id}.json`
+    `https://linux.do/t/${safeId}.json`,
+    `https://linux.do/t/topic/${safeId}.json`
   ];
 
   const endpointLabel = (url) =>

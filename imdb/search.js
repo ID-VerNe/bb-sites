@@ -26,7 +26,7 @@ async function(args) {
   const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
   const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
   const firstChar = query[0];
-  const url = `https://v3.sg.media-imdb.com/suggestion/${firstChar}/${encodeURIComponent(query)}.json`;
+  const url = `https://v3.sg.media-imdb.com/suggestion/${encodeURIComponent(firstChar)}/${encodeURIComponent(query)}.json`;
   const resp = await fetch(url);
   if (!resp.ok) return {error: 'HTTP ' + resp.status};
   const data = await resp.json();

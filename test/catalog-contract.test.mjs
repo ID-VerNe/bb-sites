@@ -1,40 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import {
+  discoverSiteFiles,
+  validateAdapterSource as sharedValidateAdapterSource,
+  validateHelperSource,
+} from "../scripts/adapter-validation.mjs";
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(TEST_DIR, "..");
-const SKIP_DIRS = new Set([".git", "test", "fixtures", "node_modules"]);
-
-const NON_CANONICAL_LIMIT_ARGS = new Set(["max", "limit"]);
-const NON_CANONICAL_SEARCH_QUERY_ARGS = new Set(["keyword", "q"]);
 
 /**
  * Discover all adapter JS files under `<platform>/<command>.js` (excluding `_helper.js`).
  */
 export async function discoverAdapters(rootDir = REPO_ROOT) {
-  const entries = await readdir(rootDir, { withFileTypes: true });
-  const adapters = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory() || SKIP_DIRS.has(entry.name)) continue;
-    const dirPath = join(rootDir, entry.name);
-    const files = await readdir(dirPath);
-    for (const file of files.sort()) {
-      if (!file.endsWith(".js") || file.startsWith("_")) continue;
-      const command = file.slice(0, -3);
-      adapters.push({
-        platform: entry.name,
-        command,
-        name: `${entry.name}/${command}`,
-        relPath: `${entry.name}/${file}`,
-        filePath: join(dirPath, file),
-      });
-    }
-  }
-  return adapters.sort((a, b) => a.name.localeCompare(b.name));
+  return discoverSiteFiles(rootDir).adapters;
 }
 
 /**
@@ -42,81 +25,10 @@ export async function discoverAdapters(rootDir = REPO_ROOT) {
  * Returns an array of error strings (empty array means valid).
  */
 export function validateAdapterSource(expectedName, source) {
-  const errors = [];
-  const metaMatch = source.match(/\/\*\s*@meta\s*([\s\S]*?)\*\//);
-  if (!metaMatch) {
-    return [`${expectedName}: missing /* @meta { ... } */ block`];
-  }
-
-  let meta;
-  try {
-    meta = JSON.parse(metaMatch[1]);
-  } catch (err) {
-    return [`${expectedName}: invalid @meta JSON (${err.message})`];
-  }
-
-  if (typeof meta !== "object" || meta === null || Array.isArray(meta)) {
-    return [`${expectedName}: @meta must be a JSON object`];
-  }
-
-  if (meta.name !== expectedName) {
-    errors.push(`${expectedName}: @meta.name must equal "${expectedName}", got ${JSON.stringify(meta.name)}`);
-  }
-  if (typeof meta.description !== "string" || meta.description.trim() === "") {
-    errors.push(`${expectedName}: @meta.description must be a non-empty string`);
-  }
-  if (typeof meta.domain !== "string" || meta.domain.trim() === "") {
-    errors.push(`${expectedName}: @meta.domain must be a non-empty string`);
-  }
-  if (typeof meta.args !== "object" || meta.args === null || Array.isArray(meta.args)) {
-    errors.push(`${expectedName}: @meta.args must be an object`);
-  }
-  if (typeof meta.readOnly !== "boolean") {
-    errors.push(`${expectedName}: @meta.readOnly must be a boolean`);
-  }
-  if (typeof meta.example !== "string" || meta.example.trim() === "") {
-    errors.push(`${expectedName}: @meta.example is required and must be a non-empty string`);
-  }
-
-  const argNames = meta.args && typeof meta.args === "object" && !Array.isArray(meta.args)
-    ? Object.keys(meta.args)
-    : [];
-
-  for (const argName of argNames) {
-    if (NON_CANONICAL_LIMIT_ARGS.has(argName)) {
-      errors.push(`${expectedName}: non-canonical limit arg "${argName}" in @meta.args (use "count")`);
-    }
-  }
-
-  if (expectedName.endsWith("/search")) {
-    for (const argName of argNames) {
-      if (NON_CANONICAL_SEARCH_QUERY_ARGS.has(argName)) {
-        errors.push(`${expectedName}: non-canonical search arg "${argName}" in @meta.args (use "query")`);
-      }
-    }
-    if (!argNames.includes("query")) {
-      errors.push(`${expectedName}: search adapter must declare canonical "query" arg in @meta.args`);
-    }
-    if (!argNames.includes("count")) {
-      errors.push(`${expectedName}: search adapter must declare canonical "count" arg in @meta.args`);
-    }
-  }
-
-  const body = source.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
-  if (!body) {
-    errors.push(`${expectedName}: adapter body is empty`);
-  } else {
-    try {
-      const fn = new Function(`return (${body});`)();
-      if (typeof fn !== "function") {
-        errors.push(`${expectedName}: adapter body must evaluate to a function`);
-      }
-    } catch (err) {
-      errors.push(`${expectedName}: syntax error in adapter body (${err.message})`);
-    }
-  }
-
-  return errors;
+  return sharedValidateAdapterSource(expectedName, source, {
+    checkCanonicalArgs: true,
+    label: expectedName,
+  });
 }
 
 async function loadAdapterInVm(relPath, globals = {}) {
@@ -146,6 +58,101 @@ test("all catalog adapters satisfy @meta, canonical arg naming, and syntax contr
   }
 
   assert.deepEqual(allErrors, []);
+});
+
+test("all platform _helper.js scripts satisfy non-empty, non-meta, non-ESM, and runtime wrapper contracts", async () => {
+  const { helpers, adaptersByPlatform } = discoverSiteFiles(REPO_ROOT);
+  assert.ok(helpers.length >= 5, `expected at least 5 _helper.js files, found ${helpers.length}`);
+  assert.ok(
+    helpers.some((h) => h.relPath === "xueqiu/_helper.js"),
+    "expected xueqiu/_helper.js to be discovered and validated",
+  );
+
+  const allErrors = [];
+  for (const helper of helpers) {
+    const source = await readFile(helper.filePath, "utf8");
+    const siblings = adaptersByPlatform.get(helper.platform) || [];
+    assert.ok(siblings.length > 0, `expected sibling adapters for ${helper.relPath}`);
+    allErrors.push(...validateHelperSource(helper.relPath, source, siblings));
+  }
+
+  assert.deepEqual(allErrors, []);
+});
+
+test("helper validator rejects empty files, invalid syntax, @meta headers, ES module syntax, and wrapper parse failures", () => {
+  const validSibling = [
+    {
+      relPath: "demo/feed.js",
+      source: `/* @meta
+{
+  "name": "demo/feed",
+  "description": "Demo feed",
+  "domain": "example.com",
+  "args": {},
+  "readOnly": true,
+  "example": "bb-browser site demo/feed"
+}
+*/
+async function() { return helperFn(); }`,
+    },
+  ];
+
+  const emptyErrors = validateHelperSource("demo/_helper.js", "   \n  ", validSibling);
+  assert.ok(emptyErrors.some((e) => e.includes("empty")), `expected empty error, got ${emptyErrors}`);
+
+  const syntaxErrors = validateHelperSource("demo/_helper.js", "function broken( { return 1; }", validSibling);
+  assert.ok(syntaxErrors.some((e) => e.includes("syntax error")), `expected syntax error, got ${syntaxErrors}`);
+
+  const metaErrors = validateHelperSource(
+    "demo/_helper.js",
+    `/* @meta\n{"name":"demo/_helper"}\n*/\nfunction helperFn() { return 1; }`,
+    validSibling,
+  );
+  assert.ok(metaErrors.some((e) => e.includes("@meta")), `expected @meta error, got ${metaErrors}`);
+
+  const importErrors = validateHelperSource(
+    "demo/_helper.js",
+    `import fs from "node:fs";\nfunction helperFn() { return fs; }`,
+    validSibling,
+  );
+  assert.ok(
+    importErrors.some((e) => e.includes("ES module")),
+    `expected ES module import error, got ${importErrors}`,
+  );
+
+  const exportErrors = validateHelperSource(
+    "demo/_helper.js",
+    `export function helperFn() { return 1; }`,
+    validSibling,
+  );
+  assert.ok(
+    exportErrors.some((e) => e.includes("ES module")),
+    `expected ES module export error, got ${exportErrors}`,
+  );
+
+  const unclosedCommentErrors = validateHelperSource(
+    "demo/_helper.js",
+    `function helperFn() { return 1; }\n/* unclosed comment`,
+    validSibling,
+  );
+  assert.ok(unclosedCommentErrors.length > 0, "expected unclosed block comment to fail validation");
+
+  // Valid standalone script, but fails when concatenated inside the runtime try { ... } wrapper
+  // because `const __err` or a stray block-scoped collision / top-level `await` or invalid wrapper interaction fails.
+  const wrapperCollisionErrors = validateHelperSource(
+    "demo/_helper.js",
+    `function helperFn() { return 1; }\nconst dup = 1;`,
+    [
+      {
+        relPath: "demo/broken-sibling.js",
+        source: `/* @meta\n{"name":"demo/broken-sibling"}\n*/\nasync function() { return dup;`,
+      },
+    ],
+  );
+  assert.ok(
+    wrapperCollisionErrors.some((e) => e.includes("runtime wrapper compilation failed")),
+    `expected wrapper compilation error, got ${wrapperCollisionErrors}`,
+  );
 });
 
 test("all 34 */search adapters declare canonical query and count arguments", async () => {

@@ -34,13 +34,46 @@ async function(args) {
   const parsedDepth = parseInt(args.depth);
   const limit = Math.min(Math.max(Number.isFinite(parsedLimit) ? parsedLimit : 500, 1), 500);
   const depthLimit = Math.min(Math.max(Number.isFinite(parsedDepth) ? parsedDepth : 10, 0), 10);
-  let path = args.url.replace(/https?:\/\/[^/]*/, '').replace(/\?.*/, '').replace(/\/*$/, '/');
+  const rawUrl = String(args.url).trim();
+  if (rawUrl.startsWith('//')) {
+    return {error: 'Invalid Reddit post URL', hint: 'Protocol-relative URLs are not allowed'};
+  }
+  let pathname;
+  if (rawUrl.startsWith('/')) {
+    try {
+      const parsed = new URL(rawUrl, 'https://www.reddit.com');
+      if (parsed.origin !== 'https://www.reddit.com') {
+        return {error: 'Invalid Reddit post URL', hint: 'Provide a Reddit post URL or /r/<subreddit>/comments/<id>/ path'};
+      }
+      pathname = parsed.pathname;
+    } catch (e) {
+      return {error: 'Invalid Reddit post URL', hint: 'Provide a valid Reddit post URL'};
+    }
+  } else if (/^https?:\/\//i.test(rawUrl)) {
+    try {
+      const parsed = new URL(rawUrl);
+      const host = parsed.hostname.toLowerCase();
+      if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+          (host !== 'reddit.com' && !/^[a-z0-9-]+\.reddit\.com$/.test(host))) {
+        return {error: 'Invalid Reddit post URL', hint: 'URL host must be reddit.com'};
+      }
+      pathname = parsed.pathname;
+    } catch (e) {
+      return {error: 'Invalid Reddit post URL', hint: 'Provide a valid Reddit post URL'};
+    }
+  } else {
+    return {error: 'Invalid Reddit post URL', hint: 'Provide a Reddit post URL (https://www.reddit.com/r/<sub>/comments/<id>/...)'};
+  }
   // Normalize to /r/sub/comments/POST_ID/ — strip slug and any comment suffixes
   // Handles: .../comments/ID/slug/, .../comments/ID/comment/CID/, .../comments/ID/slug/CID/
-  const m = path.match(/(\/r\/[^/]+\/comments\/[^/]+\/)/);
-  if (m) path = m[1];
+  const m = pathname.match(/^\/r\/([A-Za-z0-9_]+)\/comments\/([a-z0-9]+)(?:\/|$)/);
+  if (!m) {
+    return {error: 'Invalid Reddit post URL', hint: 'Expected path /r/<subreddit>/comments/<post_id>/'};
+  }
+  const path = '/r/' + encodeURIComponent(m[1]) + '/comments/' + encodeURIComponent(m[2]) + '/';
   const canonicalUrl = 'https://www.reddit.com' + path;
-  const apiUrl = path + '.json?limit=' + limit + '&depth=' + depthLimit + '&raw_json=1';
+  const params = new URLSearchParams({limit: String(limit), depth: String(depthLimit), raw_json: '1'});
+  const apiUrl = path + '.json?' + params.toString();
   const resp = await fetch(apiUrl, {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status};
   const d = await resp.json();

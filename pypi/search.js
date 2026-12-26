@@ -5,7 +5,7 @@
   "domain": "pypi.org",
   "args": {
     "query": {"required": true, "description": "Search keyword"},
-    "page": {"required": false, "description": "Page number (default 1)"},
+    "page": {"required": false, "description": "Page number (default 1)", "pattern": "^\\d+$"},
     "count": {"required": false, "description": "Max results to return"}
   },
   "readOnly": true,
@@ -16,10 +16,16 @@
 async function(args) {
   const query = args.query || args._text;
   if (!query) return {error: 'Missing query. Usage: bb-browser site pypi/search "QUERY"'};
-  const page = args.page || 1;
+  const rawPage = args.page !== undefined && args.page !== null && args.page !== ''
+    ? String(args.page).trim()
+    : '';
+  if (rawPage && !/^\d+$/.test(rawPage)) return {error: 'Invalid argument: page must be numeric'};
+  const parsedPage = parseInt(rawPage, 10);
+  const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
   const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
   const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
-  const url = `/search/?q=${encodeURIComponent(query)}&page=${page}`;
+  const params = new URLSearchParams({q: String(query), page: String(page)});
+  const url = '/search/?' + params.toString();
   const resp = await fetch(url, {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Make sure a pypi.org tab is open'};
   const html = await resp.text();

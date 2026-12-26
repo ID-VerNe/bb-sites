@@ -4,7 +4,7 @@
   "description": "获取 Reddit 热门帖子列表 (Get Reddit or subreddit hot posts: title, subreddit, score, comments, url)",
   "domain": "old.reddit.com",
   "args": {
-    "subreddit": {"required": false, "description": "Subreddit name without r/ prefix (omit for front page)"},
+    "subreddit": {"required": false, "description": "Subreddit name without r/ prefix (omit for front page)", "pattern": "^/?(?:r/)?[A-Za-z0-9_]+/?$"},
     "count": {"required": false, "description": "Number of posts (default 25, max 100)"},
     "after": {"required": false, "description": "Fullname of the last item for pagination (e.g. t3_abc123)"}
   },
@@ -15,14 +15,22 @@
 */
 
 async function(args) {
-  const count = Math.min(parseInt(args.count) || 25, 100);
-  const sub = args.subreddit ? String(args.subreddit).replace(/^\/?(r\/)?/i, '').replace(/\/+$/, '') : '';
+  const parsedCount = parseInt(args.count, 10);
+  const count = Math.min(Math.max(Number.isFinite(parsedCount) ? parsedCount : 25, 1), 100);
+  const rawSub = args.subreddit !== undefined && args.subreddit !== null ? String(args.subreddit).trim() : '';
+  const sub = rawSub ? rawSub.replace(/^\/?(r\/)?/i, '').replace(/\/+$/, '') : '';
+  if (rawSub && !/^[A-Za-z0-9_]+$/.test(sub)) {
+    return {error: 'Invalid subreddit name', hint: 'Subreddit must match ^[A-Za-z0-9_]+$ (optional r/ prefix)'};
+  }
 
   // Reddit 的列表 .json 端点（/hot.json、/search.json）对浏览器会话一律 403（#114），
   // 这里改走 old.reddit.com 的 HTML 列表页，字段从 .thing 的 data-* 属性上读。
-  let url = sub ? '/r/' + sub + '/hot' : '/hot';
+  let url = sub ? '/r/' + encodeURIComponent(sub) + '/hot' : '/hot';
   // after 传 fullname 时，count 是 old.reddit 的偏移量参数
-  if (args.after) url += '?count=' + count + '&after=' + encodeURIComponent(args.after);
+  if (args.after) {
+    const params = new URLSearchParams({count: String(count), after: String(args.after)});
+    url += '?' + params.toString();
+  }
 
   const resp = await fetch(url, {credentials: 'include'});
   if (!resp.ok) {

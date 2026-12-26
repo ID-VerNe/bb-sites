@@ -4,7 +4,7 @@
   "description": "获取豆瓣影视短评列表 (Get Douban movie or TV short reviews and comments: author, rating, content, votes)",
   "domain": "movie.douban.com",
   "args": {
-    "id": {"required": true, "description": "Douban subject ID (e.g. 1292052)"},
+    "id": {"required": true, "description": "Douban subject ID (e.g. 1292052)", "pattern": "^\\d+$"},
     "sort": {"required": false, "description": "Sort order: new_score (default, hot), time (newest first)"},
     "count": {"required": false, "description": "Number of comments (default: 20, max: 50)"}
   },
@@ -17,14 +17,17 @@
 async function(args) {
   if (!args.id) return {error: 'Missing argument: id'};
   const id = String(args.id).trim();
+  if (!/^\d+$/.test(id)) return {error: 'Invalid argument: id must be numeric'};
   const sort = args.sort || 'new_score';
-  const count = Math.min(parseInt(args.count) || 20, 50);
+  const parsedCount = parseInt(args.count, 10);
+  const count = Math.min(Math.max(Number.isFinite(parsedCount) ? parsedCount : 20, 1), 50);
 
   if (sort !== 'new_score' && sort !== 'time') {
     return {error: 'Invalid sort. Use "new_score" (hot) or "time" (newest)'};
   }
 
-  const url = 'https://movie.douban.com/j/subject/' + id + '/comments?start=0&limit=' + count + '&status=P&sort=' + sort;
+  const params = new URLSearchParams({start: '0', limit: String(count), status: 'P', sort: sort});
+  const url = 'https://movie.douban.com/j/subject/' + encodeURIComponent(id) + '/comments?' + params.toString();
 
   const resp = await fetch(url, {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
