@@ -15,10 +15,55 @@
 async function(args) {
   const start = parseInt(args.start) || 0;
 
+  const openAction = 'bb-browser open https://movie.douban.com/top250';
   const resp = await fetch('https://movie.douban.com/top250?start=' + start, {credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
+  if (!resp.ok) {
+    const isBlocked = resp.status === 401 || resp.status === 403 || resp.status === 418 || resp.status === 429;
+    return {
+      error: isBlocked ? 'Douban blocked request (HTTP ' + resp.status + ')' : 'HTTP ' + resp.status,
+      hint: isBlocked
+        ? 'Douban returned HTTP ' + resp.status + ' (login or anti-bot verification required). Open Douban in the browser: ' + openAction
+        : 'Open Douban in the browser and retry: ' + openAction,
+      action: openAction
+    };
+  }
+
+  if (resp.url) {
+    try {
+      const landed = new URL(resp.url);
+      const host = landed.hostname.toLowerCase();
+      const path = landed.pathname.toLowerCase();
+      if (host.includes('accounts.douban.com') || path.includes('/passport/login') || path.includes('/login')) {
+        return {
+          error: 'Redirected to Douban login (' + host + ')',
+          hint: 'Open Douban in the browser and sign in, then retry: ' + openAction,
+          action: openAction
+        };
+      }
+      if (host.includes('sec.douban.com') || path.includes('/misc/sorry') || path.includes('/captcha')) {
+        return {
+          error: 'Douban anti-bot verification required (' + host + ')',
+          hint: 'Open Douban in the browser and complete the verification, then retry: ' + openAction,
+          action: openAction
+        };
+      }
+      if (!/(^|\.)douban\.com$/i.test(host)) {
+        return {
+          error: 'Redirected to unexpected host: ' + host,
+          hint: 'Open Douban in the browser and retry: ' + openAction,
+          action: openAction
+        };
+      }
+    } catch (e) {}
+  }
+
   const html = await resp.text();
   const doc = new DOMParser().parseFromString(html, 'text/html');
+
+  if (typeof __bbCheckHtmlResponse === 'function') {
+    const runtimeBlock = __bbCheckHtmlResponse(resp, html, doc);
+    if (runtimeBlock) return runtimeBlock;
+  }
 
   const items = [];
   doc.querySelectorAll('.grid_view .item').forEach(function(el) {
@@ -61,6 +106,28 @@ async function(args) {
       url: link ? link.href : ''
     });
   });
+
+  if (items.length === 0) {
+    var titleText = (doc.title || '').trim();
+    var bodyText = doc.body?.textContent || '';
+    var combined = titleText + ' ' + bodyText;
+    var hasCaptchaEl = Boolean(doc.querySelector && doc.querySelector('#captcha_image, input[name="captcha-solution"], form[action*="/misc/sorry"], #captcha-form, .g-recaptcha, #cf-challenge-running, #challenge-form, .cf-turnstile, iframe[src*="captcha"]'));
+    if (hasCaptchaEl || /禁止访问|异常请求|检测到有异常请求|sec\.douban\.com|请输入验证码|verify you are human|just a moment\.\.\.|attention required! \| cloudflare/i.test(combined)) {
+      return {
+        error: 'Douban anti-bot / CAPTCHA verification page detected',
+        hint: 'Open Douban in the browser and complete the verification, then retry: ' + openAction,
+        action: openAction
+      };
+    }
+    var hasLoginEl = Boolean(doc.querySelector && doc.querySelector('form[action*="accounts.douban.com"], .account-form'));
+    if (hasLoginEl || /登录豆瓣|accounts\.douban\.com/i.test(combined)) {
+      return {
+        error: 'Douban login wall detected',
+        hint: 'Open Douban in the browser and sign in, then retry: ' + openAction,
+        action: openAction
+      };
+    }
+  }
 
   return {
     start: start,

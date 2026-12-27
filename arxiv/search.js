@@ -3,6 +3,7 @@
   "name": "arxiv/search",
   "description": "搜索 arXiv 学术论文 (Search arXiv academic papers: title, authors, abstract, published, pdf_url)",
   "domain": "arxiv.org",
+  "strictDomain": true,
   "args": {
     "query": {"required": true, "description": "Search query"},
     "count": {"required": false, "description": "Number of results (default 10, max 50)"}
@@ -17,12 +18,56 @@ async function(args) {
   if (!query) return {error: 'query is required'};
   const count = Math.min(args.count || 10, 50);
 
-  const url = `/search/?query=${encodeURIComponent(query)}&searchtype=all&start=0`;
+  const openAction = 'bb-browser open https://arxiv.org';
+  const url = `https://arxiv.org/search/?query=${encodeURIComponent(query)}&searchtype=all&start=0`;
   const resp = await fetch(url, {credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Make sure an arxiv.org tab is open'};
+  if (!resp.ok) {
+    const isBlocked = resp.status === 401 || resp.status === 403 || resp.status === 429;
+    return {
+      error: isBlocked ? 'arXiv blocked request (HTTP ' + resp.status + ')' : 'HTTP ' + resp.status,
+      hint: isBlocked
+        ? 'arXiv returned HTTP ' + resp.status + ' (anti-bot verification or rate limit). Open arXiv in the browser: ' + openAction
+        : 'Make sure an arxiv.org tab is open: ' + openAction,
+      action: openAction
+    };
+  }
+
+  if (resp.url) {
+    try {
+      const landed = new URL(resp.url);
+      const host = landed.hostname.toLowerCase();
+      const path = landed.pathname.toLowerCase();
+      if (path.includes('/login') || path.includes('/signin') || path.includes('/user/login')) {
+        return {
+          error: 'Redirected to arXiv login (' + host + ')',
+          hint: 'Open arXiv in the browser and sign in, then retry: ' + openAction,
+          action: openAction
+        };
+      }
+      if (path.includes('/cdn-cgi/challenge') || path.includes('/captcha') || path.includes('/challenge')) {
+        return {
+          error: 'arXiv anti-bot verification required',
+          hint: 'Open arXiv in the browser and complete the verification, then retry: ' + openAction,
+          action: openAction
+        };
+      }
+      if (!/(^|\.)arxiv\.org$/i.test(host)) {
+        return {
+          error: 'Redirected to unexpected host: ' + host,
+          hint: 'Open arXiv in the browser and retry: ' + openAction,
+          action: openAction
+        };
+      }
+    } catch (e) {}
+  }
 
   const html = await resp.text();
   const doc = new DOMParser().parseFromString(html, 'text/html');
+
+  if (typeof __bbCheckHtmlResponse === 'function') {
+    const runtimeBlock = __bbCheckHtmlResponse(resp, html, doc);
+    if (runtimeBlock) return runtimeBlock;
+  }
 
   const items = doc.querySelectorAll('li.arxiv-result, ol.breathe-horizontal > li');
   const papers = [];
@@ -63,6 +108,28 @@ async function(args) {
       pdf: arxivId ? `https://arxiv.org/pdf/${arxivId}` : ''
     });
   });
+
+  if (papers.length === 0) {
+    const titleText = (doc.title || '').trim();
+    const bodyText = doc.body?.textContent || '';
+    const combined = titleText + ' ' + bodyText;
+    const hasChallengeEl = Boolean(doc.querySelector && doc.querySelector('#cf-challenge-running, #challenge-form, .cf-turnstile, iframe[src*="challenges.cloudflare.com"], iframe[src*="captcha"], #captcha-form, .g-recaptcha'));
+    if (hasChallengeEl || /recaptcha|access denied|rate limit|just a moment\.\.\.|attention required! \| cloudflare|verify you are human|checking your browser|human verification/i.test(combined)) {
+      return {
+        error: 'arXiv anti-bot / CAPTCHA verification page detected',
+        hint: 'Open arXiv in the browser and complete the verification, then retry: ' + openAction,
+        action: openAction
+      };
+    }
+    const hasLoginEl = Boolean(doc.querySelector && doc.querySelector('form[action*="/login"]'));
+    if (hasLoginEl && /log in|sign in/i.test(titleText)) {
+      return {
+        error: 'arXiv login wall detected',
+        hint: 'Open arXiv in the browser and sign in, then retry: ' + openAction,
+        action: openAction
+      };
+    }
+  }
 
   const totalEl = doc.querySelector('.title.is-clearfix h1');
   const totalMatch = totalEl?.textContent?.match(/of\s+([\d,]+)/);

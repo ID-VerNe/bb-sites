@@ -3,6 +3,7 @@
   "name": "youtube/video",
   "description": "获取 YouTube 视频详细信息 (Get YouTube video details: title, channel, views, likes, description, duration)",
   "domain": "www.youtube.com",
+  "strictDomain": true,
   "args": {
     "id": {"required": false, "description": "Video ID (defaults to current page video)"}
   },

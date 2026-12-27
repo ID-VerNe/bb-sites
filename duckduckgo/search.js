@@ -17,13 +17,50 @@ async function(args) {
   const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
   const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
 
+  const openAction = 'bb-browser open https://duckduckgo.com';
   const url = 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(args.query);
   const resp = await fetch(url);
-  if (!resp.ok) return {error: 'HTTP ' + resp.status};
+  if (!resp.ok) {
+    const isBlocked = resp.status === 401 || resp.status === 403 || resp.status === 429;
+    return {
+      error: isBlocked ? 'DuckDuckGo blocked request (HTTP ' + resp.status + ')' : 'HTTP ' + resp.status,
+      hint: isBlocked
+        ? 'DuckDuckGo returned HTTP ' + resp.status + ' (anti-bot verification required). Open DuckDuckGo in the browser: ' + openAction
+        : 'Open DuckDuckGo in the browser and retry: ' + openAction,
+      action: openAction
+    };
+  }
+
+  if (resp.url) {
+    try {
+      const landed = new URL(resp.url);
+      const host = landed.hostname.toLowerCase();
+      const path = landed.pathname.toLowerCase();
+      if (path.includes('/anomaly') || path.includes('/captcha') || path.includes('/challenge')) {
+        return {
+          error: 'DuckDuckGo anti-bot verification required',
+          hint: 'Open DuckDuckGo in the browser and complete the challenge, then retry: ' + openAction,
+          action: openAction
+        };
+      }
+      if (path.includes('/login') || path.includes('/signin') || !/(^|\.)duckduckgo\.com$/i.test(host)) {
+        return {
+          error: 'Redirected to unexpected host: ' + host,
+          hint: 'Open DuckDuckGo in the browser and retry: ' + openAction,
+          action: openAction
+        };
+      }
+    } catch (e) {}
+  }
 
   const html = await resp.text();
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
+
+  if (typeof __bbCheckHtmlResponse === 'function') {
+    const runtimeBlock = __bbCheckHtmlResponse(resp, html, doc);
+    if (runtimeBlock) return runtimeBlock;
+  }
 
   const items = doc.querySelectorAll('.result');
   const results = [];
@@ -39,6 +76,19 @@ async function(args) {
     const snippet = snippetEl ? snippetEl.textContent.trim() : '';
     results.push({title, url: href, snippet});
   });
+
+  if (results.length === 0) {
+    const titleText = (doc.title || '').trim();
+    const bodyText = doc.body?.textContent || '';
+    const hasChallengeEl = Boolean(doc.querySelector && doc.querySelector('#challenge-form, .anomaly-modal, form[action*="anomaly"], #captcha-form, .g-recaptcha, #cf-challenge-running, .cf-turnstile, iframe[src*="captcha"]'));
+    if (resp.status === 202 || hasChallengeEl || /bots use duckduckgo too|unfortunately, bots use duckduckgo|select all squares containing|complete the following challenge|verify you are human|just a moment\.\.\.|attention required! \| cloudflare|anomaly-modal/i.test(titleText + ' ' + bodyText + ' ' + html)) {
+      return {
+        error: 'DuckDuckGo anti-bot / CAPTCHA challenge detected',
+        hint: 'Open DuckDuckGo in the browser and complete the verification, then retry: ' + openAction,
+        action: openAction
+      };
+    }
+  }
 
   const finalResults = limit !== null ? results.slice(0, limit) : results;
   return {query: args.query, count: finalResults.length, results: finalResults};

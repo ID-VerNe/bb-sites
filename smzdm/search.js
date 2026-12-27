@@ -3,6 +3,7 @@
   "name": "smzdm/search",
   "description": "搜索什么值得买好价优惠 (Search SMZDM deals and discounts: title, price, mall, worthy, url)",
   "domain": "search.smzdm.com",
+  "strictDomain": true,
   "args": {
     "query": {"required": true, "description": "Search query (e.g. 耳机)"},
     "count": {"required": false, "description": "Max results to return (default: 20)"}

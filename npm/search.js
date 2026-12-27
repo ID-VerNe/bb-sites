@@ -17,12 +17,56 @@ async function(args) {
   if (!query) return {error: 'Missing required argument: query'};
   const count = Math.min(args.count || 20, 250);
 
+  const openAction = 'bb-browser open https://www.npmjs.com';
   const url = `https://www.npmjs.com/search?q=${encodeURIComponent(query)}`;
   const resp = await fetch(url, {credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Make sure a npmjs.com tab is open'};
+  if (!resp.ok) {
+    const isBlocked = resp.status === 401 || resp.status === 403 || resp.status === 429;
+    return {
+      error: isBlocked ? 'npm blocked request (HTTP ' + resp.status + ')' : 'HTTP ' + resp.status,
+      hint: isBlocked
+        ? 'npm returned HTTP ' + resp.status + ' (anti-bot challenge or login required). Open npmjs.com in the browser: ' + openAction
+        : 'Make sure a npmjs.com tab is open: ' + openAction,
+      action: openAction
+    };
+  }
+
+  if (resp.url) {
+    try {
+      const landed = new URL(resp.url);
+      const host = landed.hostname.toLowerCase();
+      const path = landed.pathname.toLowerCase();
+      if (path.includes('/login') || path.includes('/signin')) {
+        return {
+          error: 'Redirected to npm login (' + host + ')',
+          hint: 'Open npmjs.com in the browser and sign in, then retry: ' + openAction,
+          action: openAction
+        };
+      }
+      if (path.includes('/cdn-cgi/challenge') || path.includes('/captcha')) {
+        return {
+          error: 'npm anti-bot challenge required',
+          hint: 'Open npmjs.com in the browser and complete the verification, then retry: ' + openAction,
+          action: openAction
+        };
+      }
+      if (!/(^|\.)npmjs\.com$/i.test(host)) {
+        return {
+          error: 'Redirected to unexpected host: ' + host,
+          hint: 'Open npmjs.com in the browser and retry: ' + openAction,
+          action: openAction
+        };
+      }
+    } catch (e) {}
+  }
 
   const html = await resp.text();
   const doc = new DOMParser().parseFromString(html, 'text/html');
+
+  if (typeof __bbCheckHtmlResponse === 'function') {
+    const runtimeBlock = __bbCheckHtmlResponse(resp, html, doc);
+    if (runtimeBlock) return runtimeBlock;
+  }
 
   const sections = doc.querySelectorAll('section[class]');
   const packages = [];
@@ -46,6 +90,28 @@ async function(args) {
       url: `https://www.npmjs.com/package/${name}`
     });
   });
+
+  if (packages.length === 0) {
+    const titleText = (doc.title || '').trim();
+    const bodyText = doc.body?.textContent || '';
+    const combined = titleText + ' ' + bodyText;
+    const hasChallengeEl = Boolean(doc.querySelector && doc.querySelector('#cf-challenge-running, #challenge-form, .cf-turnstile, iframe[src*="challenges.cloudflare.com"], iframe[src*="turnstile"], #captcha-form, .g-recaptcha, iframe[src*="captcha"]'));
+    if (hasChallengeEl || /just a moment\.\.\.|attention required! \| cloudflare|checking your browser|verify you are human|enable javascript and cookies to continue|access denied/i.test(combined)) {
+      return {
+        error: 'npm anti-bot / Cloudflare challenge detected',
+        hint: 'Open npmjs.com in the browser and complete the verification, then retry: ' + openAction,
+        action: openAction
+      };
+    }
+    const hasLoginEl = Boolean(doc.querySelector && doc.querySelector('form[action*="/login"]'));
+    if (hasLoginEl && /sign in/i.test(titleText)) {
+      return {
+        error: 'npm login wall detected',
+        hint: 'Open npmjs.com in the browser and sign in, then retry: ' + openAction,
+        action: openAction
+      };
+    }
+  }
 
   return {query, count: packages.length, packages};
 }

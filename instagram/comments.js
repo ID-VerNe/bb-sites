@@ -3,6 +3,7 @@
   "name": "instagram/comments",
   "description": "获取帖子评论 (post comments: content, author, like_count, created_at)",
   "domain": "www.instagram.com",
+  "strictDomain": true,
   "args": {
     "pk": {"required": true, "description": "帖子 pk ID（从 user-posts 结果获取）", "pattern": "^\\d+$"}
   },

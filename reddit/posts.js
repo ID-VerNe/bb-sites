@@ -3,6 +3,7 @@
   "name": "reddit/posts",
   "description": "获取 Reddit 用户发帖列表 (Get Reddit user posts list with pagination: title, subreddit, score, url)",
   "domain": "www.reddit.com",
+  "strictDomain": true,
   "args": {
     "username": {"required": false, "description": "Reddit username (defaults to current user)", "pattern": "^[A-Za-z0-9_-]+$"},
     "count": {"required": false, "description": "Maximum number of posts to return (default: all up to 20 pages); legacy alias: limit"}

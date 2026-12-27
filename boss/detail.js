@@ -3,6 +3,7 @@
   "name": "boss/detail",
   "description": "获取 BOSS直聘职位详情 (Get BOSS Zhipin job details: title, salary, company, description, requirements)",
   "domain": "www.zhipin.com",
+  "strictDomain": true,
   "args": {
     "securityId": {"required": true, "description": "Job securityId (from boss/search results)"}
   },

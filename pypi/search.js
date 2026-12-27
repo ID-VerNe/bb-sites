@@ -3,6 +3,7 @@
   "name": "pypi/search",
   "description": "搜索 PyPI Python 软件包 (Search PyPI Python packages: name, version, description, url)",
   "domain": "pypi.org",
+  "strictDomain": true,
   "args": {
     "query": {"required": true, "description": "Search keyword"},
     "page": {"required": false, "description": "Page number (default 1)", "pattern": "^\\d+$"},
@@ -24,12 +25,57 @@ async function(args) {
   const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
   const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
   const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
+  const openAction = 'bb-browser open https://pypi.org';
   const params = new URLSearchParams({q: String(query), page: String(page)});
-  const url = '/search/?' + params.toString();
+  const url = 'https://pypi.org/search/?' + params.toString();
   const resp = await fetch(url, {credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Make sure a pypi.org tab is open'};
+  if (!resp.ok) {
+    const isBlocked = resp.status === 401 || resp.status === 403 || resp.status === 429;
+    return {
+      error: isBlocked ? 'PyPI blocked request (HTTP ' + resp.status + ')' : 'HTTP ' + resp.status,
+      hint: isBlocked
+        ? 'PyPI returned HTTP ' + resp.status + ' (anti-bot challenge or login required). Open PyPI in the browser: ' + openAction
+        : 'Make sure a pypi.org tab is open: ' + openAction,
+      action: openAction
+    };
+  }
+
+  if (resp.url) {
+    try {
+      const landed = new URL(resp.url);
+      const host = landed.hostname.toLowerCase();
+      const path = landed.pathname.toLowerCase();
+      if (path.includes('/account/login') || path.includes('/login') || path.includes('/signin')) {
+        return {
+          error: 'Redirected to PyPI login (' + host + ')',
+          hint: 'Open PyPI in the browser and sign in, then retry: ' + openAction,
+          action: openAction
+        };
+      }
+      if (path.includes('/cdn-cgi/challenge') || path.includes('/captcha') || path.includes('/challenge')) {
+        return {
+          error: 'PyPI anti-bot challenge required',
+          hint: 'Open PyPI in the browser and complete the verification, then retry: ' + openAction,
+          action: openAction
+        };
+      }
+      if (!/(^|\.)pypi\.org$/i.test(host)) {
+        return {
+          error: 'Redirected to unexpected host: ' + host,
+          hint: 'Open PyPI in the browser and retry: ' + openAction,
+          action: openAction
+        };
+      }
+    } catch (e) {}
+  }
+
   const html = await resp.text();
   const doc = new DOMParser().parseFromString(html, 'text/html');
+
+  if (typeof __bbCheckHtmlResponse === 'function') {
+    const runtimeBlock = __bbCheckHtmlResponse(resp, html, doc);
+    if (runtimeBlock) return runtimeBlock;
+  }
 
   const snippets = doc.querySelectorAll('a.package-snippet');
   const packages = [];
@@ -48,6 +94,28 @@ async function(args) {
       url: href.startsWith('/') ? `https://pypi.org${href}` : `https://pypi.org/project/${name}/`
     });
   });
+
+  if (packages.length === 0) {
+    const titleText = (doc.title || '').trim();
+    const bodyText = doc.body?.textContent || '';
+    const combined = titleText + ' ' + bodyText;
+    const hasChallengeEl = Boolean(doc.querySelector && doc.querySelector('#cf-challenge-running, #challenge-form, .cf-turnstile, iframe[src*="challenges.cloudflare.com"], iframe[src*="captcha"], #captcha-form, .g-recaptcha'));
+    if (hasChallengeEl || /client challenge|just a moment\.\.\.|attention required! \| cloudflare|checking your browser|verify you are human|bot protection|javascript is required to continue|access denied/i.test(combined)) {
+      return {
+        error: 'PyPI anti-bot / Client Challenge page detected',
+        hint: 'Open PyPI in the browser and complete the verification, then retry: ' + openAction,
+        action: openAction
+      };
+    }
+    const hasLoginEl = Boolean(doc.querySelector && doc.querySelector('form[action*="/account/login"]'));
+    if (hasLoginEl && /log in/i.test(titleText)) {
+      return {
+        error: 'PyPI login wall detected',
+        hint: 'Open PyPI in the browser and sign in, then retry: ' + openAction,
+        action: openAction
+      };
+    }
+  }
 
   const finalPackages = limit !== null ? packages.slice(0, limit) : packages;
   return {query, page: Number(page), count: finalPackages.length, packages: finalPackages};

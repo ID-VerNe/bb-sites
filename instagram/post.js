@@ -3,6 +3,7 @@
   "name": "instagram/post",
   "description": "获取帖子详情 (post detail: caption, user, like_count, comment_count, taken_at, images)",
   "domain": "www.instagram.com",
+  "strictDomain": true,
   "args": {
     "pk": {"required": true, "description": "帖子 pk ID（从 user-posts 结果获取）", "pattern": "^\\d+$"}
   },

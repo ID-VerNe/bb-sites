@@ -3,6 +3,7 @@
   "name": "youtube/channel",
   "description": "获取 YouTube 频道信息及近期视频 (Get YouTube channel info and recent videos: name, subscribers, videos)",
   "domain": "www.youtube.com",
+  "strictDomain": true,
   "args": {
     "id": {"required": false, "description": "Channel ID (UCxxxx) or handle (@name). Defaults to current page channel."},
     "count": {"required": false, "description": "Max recent videos to return (default: 10)"}

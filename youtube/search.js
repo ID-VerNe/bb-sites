@@ -3,6 +3,7 @@
   "name": "youtube/search",
   "description": "搜索 YouTube 视频 (Search YouTube videos: title, videoId, channel, views, duration, url)",
   "domain": "www.youtube.com",
+  "strictDomain": true,
   "args": {
     "query": {"required": true, "description": "Search query string"},
     "count": {"required": false, "description": "Max results to return (default: 20)"}

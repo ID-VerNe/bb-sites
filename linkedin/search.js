@@ -3,6 +3,7 @@
   "name": "linkedin/search",
   "description": "搜索 LinkedIn 帖子动态 (Search LinkedIn posts: author, headline, text, reactions, url)",
   "domain": "www.linkedin.com",
+  "strictDomain": true,
   "args": {
     "query": {"required": true, "description": "Search keyword"},
     "count": {"required": false, "description": "Max results to return (default 10)"}

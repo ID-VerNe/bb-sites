@@ -3,6 +3,7 @@
   "name": "toutiao/hot",
   "description": "今日头条热榜 (Toutiao trending: title, hot_value)",
   "domain": "www.toutiao.com",
+  "strictDomain": true,
   "args": {
     "count": {"required": false, "description": "返回条数 (默认 20, 最多 50)"}
   },
