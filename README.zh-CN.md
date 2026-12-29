@@ -7,7 +7,7 @@
 [English](README.md) · [中文](README.zh-CN.md)
 
 <!-- BEGIN:CATALOG_SUMMARY -->
-> **151 个适配器**，覆盖 **51 个平台** — 持续增长中。
+> **152 个适配器**，覆盖 **51 个平台** — 持续增长中。
 <!-- END:CATALOG_SUMMARY -->
 
 ## 快速开始
@@ -46,7 +46,7 @@ bb-browser site reddit/thread <url>        # 带参数运行
 
 | 平台 | 命令 | 说明 |
 |------|------|------|
-| Twitter/X | `twitter/bookmarks`, `twitter/chat`, `twitter/following`, `twitter/for_you`, `twitter/notifications`, `twitter/search`, `twitter/thread`, `twitter/tweets`, `twitter/user` | 用户资料、时间线、推文线程、搜索、书签、私信、通知 |
+| Twitter/X | `twitter/bookmarks`, `twitter/chat`, `twitter/following`, `twitter/for_you`, `twitter/notifications`, `twitter/reply`, `twitter/search`, `twitter/thread`, `twitter/tweets`, `twitter/user` | 用户资料、时间线、推文线程、搜索、书签、私信、通知与回复 |
 | Reddit | `reddit/context`, `reddit/hot`, `reddit/me`, `reddit/posts`, `reddit/search`, `reddit/thread` | 用户信息、热门帖子、搜索、发帖列表、讨论树、评论链 |
 | Instagram | `instagram/comment`, `instagram/comments`, `instagram/follow`, `instagram/followers`, `instagram/following`, `instagram/like`, `instagram/messages`, `instagram/notifications`, `instagram/post`, `instagram/profile`, `instagram/search`, `instagram/send-message`, `instagram/thread`, `instagram/unfollow`, `instagram/user-posts` | 用户资料、帖子、评论、点赞、关注、私信、搜索、通知 |
 | 微博 | `weibo/comments`, `weibo/favorites`, `weibo/feed`, `weibo/hot`, `weibo/likes`, `weibo/me`, `weibo/post`, `weibo/user`, `weibo/user_posts` | 完整微博支持 — 资料、热搜、时间线、发帖、评论、点赞、收藏 |

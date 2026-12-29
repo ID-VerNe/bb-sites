@@ -7,7 +7,7 @@ Each site adapter is a JS function that runs inside your browser via `bb-browser
 [English](README.md) · [中文](README.zh-CN.md)
 
 <!-- BEGIN:CATALOG_SUMMARY -->
-> **151 adapters** across **51 platforms** — and growing.
+> **152 adapters** across **51 platforms** — and growing.
 <!-- END:CATALOG_SUMMARY -->
 
 ## Quick Start
@@ -46,7 +46,7 @@ bb-browser site reddit/thread <url>        # run with args
 
 | Platform | Commands | Description |
 |----------|----------|-------------|
-| Twitter/X | `twitter/bookmarks`, `twitter/chat`, `twitter/following`, `twitter/for_you`, `twitter/notifications`, `twitter/search`, `twitter/thread`, `twitter/tweets`, `twitter/user` | Profile, timelines, threads, search, bookmarks, DMs, notifications |
+| Twitter/X | `twitter/bookmarks`, `twitter/chat`, `twitter/following`, `twitter/for_you`, `twitter/notifications`, `twitter/reply`, `twitter/search`, `twitter/thread`, `twitter/tweets`, `twitter/user` | Profile, timelines, threads, search, bookmarks, DMs, notifications & reply |
 | Reddit | `reddit/context`, `reddit/hot`, `reddit/me`, `reddit/posts`, `reddit/search`, `reddit/thread` | User info, hot posts, search, user posts, discussion trees, comment chains |
 | Instagram | `instagram/comment`, `instagram/comments`, `instagram/follow`, `instagram/followers`, `instagram/following`, `instagram/like`, `instagram/messages`, `instagram/notifications`, `instagram/post`, `instagram/profile`, `instagram/search`, `instagram/send-message`, `instagram/thread`, `instagram/unfollow`, `instagram/user-posts` | Profile, posts, comments, likes, follows, DMs, search, notifications |
 | Weibo | `weibo/comments`, `weibo/favorites`, `weibo/feed`, `weibo/hot`, `weibo/likes`, `weibo/me`, `weibo/post`, `weibo/user`, `weibo/user_posts` | Full Weibo (微博) support — profile, trending, timeline, posts, comments, likes, favorites |

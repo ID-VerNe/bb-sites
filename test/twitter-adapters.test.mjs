@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import { loadAdapter, plain, jsonResponse } from "../scripts/vm-test-harness.mjs";
 
-// VM mock tests for twitter/_helper.js and all nine twitter/*.js adapters.
+// VM mock tests for twitter/_helper.js and all ten twitter/*.js adapters.
 // Run: node --test test/twitter-adapters.test.mjs
 
 const ADAPTER_NAMES = [
@@ -13,6 +13,7 @@ const ADAPTER_NAMES = [
   "following",
   "for_you",
   "notifications",
+  "reply",
   "search",
   "thread",
   "tweets",
