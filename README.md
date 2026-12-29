@@ -7,7 +7,7 @@ Each site adapter is a JS function that runs inside your browser via `bb-browser
 [English](README.md) · [中文](README.zh-CN.md)
 
 <!-- BEGIN:CATALOG_SUMMARY -->
-> **144 adapters** across **50 platforms** — and growing.
+> **151 adapters** across **51 platforms** — and growing.
 <!-- END:CATALOG_SUMMARY -->
 
 ## Quick Start
@@ -96,6 +96,7 @@ bb-browser site reddit/thread <url>        # run with args
 | Eastmoney | `eastmoney/news`, `eastmoney/stock` | Eastmoney (东方财富) stock quotes & financial news |
 | Xueqiu | `xueqiu/feed`, `xueqiu/hot`, `xueqiu/hot-stock`, `xueqiu/search`, `xueqiu/stock`, `xueqiu/watchlist` | Xueqiu (雪球) stock quotes, search, watchlist, hot stocks & feed |
 | Yahoo Finance | `yahoo-finance/quote` | Stock quotes (AAPL, TSLA, etc.) |
+| Investing.com | `investing/chart`, `investing/earnings`, `investing/gainers`, `investing/history`, `investing/losers`, `investing/revenue`, `investing/search` | Investing.com (英为财情) charts, history, earnings calendar, movers & instrument search |
 
 ### 📱 Digital & Products
 
@@ -268,6 +269,6 @@ Put private adapters in `~/.bb-browser/sites/`. They override community adapters
     ├── douban/
     ├── xiaohongshu/
     ├── google/
-    ├── ...          # 50 platform directories
+    ├── ...          # 51 platform directories
     └── qidian/
 ```
