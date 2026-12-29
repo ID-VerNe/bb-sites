@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import vm from "node:vm";
+import { loadAdapter, plain, jsonResponse } from "../scripts/vm-test-harness.mjs";
 
 // Run: node --test test/linuxdo-helper.test.mjs
 
@@ -118,42 +118,17 @@ function mockDocument() {
 }
 
 function makeResponse({ ok = true, status = 200, contentType = "application/json; charset=utf-8", body = "" }) {
-  return {
-    ok,
-    status,
-    headers: {
-      get(name) {
-        return name.toLowerCase() === "content-type" ? contentType : null;
-      }
-    },
-    async text() {
-      return typeof body === "string" ? body : JSON.stringify(body);
-    }
-  };
-}
-
-function plain(value) {
-  return JSON.parse(JSON.stringify(value));
+  return jsonResponse(body, { ok, status, contentType });
 }
 
 async function loadLinuxdoAdapter(adapterPath, fetchImpl) {
-  const [helperSource, adapterSource] = await Promise.all([
-    readFile(new URL("../linuxdo/_helper.js", import.meta.url), "utf8"),
-    readFile(new URL("../" + adapterPath, import.meta.url), "utf8")
-  ]);
-  const jsBody = adapterSource.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
-  // Compose identically to bb-browser's site-adapter.ts wrapper
-  const wrapped = `(function(){\n${helperSource}\nreturn (${jsBody});\n})()`;
-  const context = vm.createContext({
+  return loadAdapter(adapterPath, {
     fetch: fetchImpl,
-    document: mockDocument(),
-    DOMParser: MockDOMParser,
-    console,
-    URL
+    globals: {
+      document: mockDocument(),
+      DOMParser: MockDOMParser
+    }
   });
-  const fn = vm.runInContext(wrapped, context, { filename: adapterPath });
-  assert.equal(typeof fn, "function");
-  return fn;
 }
 
 test("linuxdo/_helper.js has no @meta block or ES module syntax", async () => {

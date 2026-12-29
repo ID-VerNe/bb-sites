@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
+import { loadAdapter, plain, jsonResponse } from "../scripts/vm-test-harness.mjs";
 
 // VM mock tests for instagram/_helper.js and all 15 instagram/*.js adapters.
 // Run: node --test test/instagram-adapters.test.mjs
@@ -26,19 +27,6 @@ const ADAPTER_NAMES = [
 
 const DEFAULT_APP_ID = "936619743392459";
 const SEND_MSG_APP_ID = "1217981644879628";
-
-function plain(value) {
-  return JSON.parse(JSON.stringify(value));
-}
-
-function jsonResponse(body, ok = true, status = 200) {
-  return {
-    ok,
-    status,
-    json: async () => body,
-    text: async () => JSON.stringify(body)
-  };
-}
 
 async function readInstagramFile(filename) {
   return readFile(new URL("../instagram/" + filename, import.meta.url), "utf8");
@@ -70,40 +58,30 @@ function expectedHeaders(csrf, extra = {}) {
 }
 
 async function loadInstagramAdapter(name, options = {}) {
-  const helperSrc = await readInstagramFile("_helper.js");
-  const adapterSrc = await readInstagramFile(name + ".js");
-  const { body } = parseMetaAndBody(adapterSrc, `instagram/${name}.js`);
-
   const cookie = options.cookie !== undefined ? options.cookie : "sessionid=abc; csrftoken=csrf_tok_123";
   const modules = options.modules || {};
   const storage = options.localStorage || {};
 
-  const contextObj = {
-    document: { cookie },
+  return loadAdapter(`instagram/${name}.js`, {
     fetch: options.fetch || (async () => { throw new Error("unexpected fetch"); }),
-    require: (modName) => {
-      if (Object.prototype.hasOwnProperty.call(modules, modName)) {
-        return modules[modName];
-      }
-      throw new Error("Module not found: " + modName);
+    globals: {
+      document: { cookie },
+      require: (modName) => {
+        if (Object.prototype.hasOwnProperty.call(modules, modName)) {
+          return modules[modName];
+        }
+        throw new Error("Module not found: " + modName);
+      },
+      localStorage: {
+        getItem: (key) => (Object.prototype.hasOwnProperty.call(storage, key) ? storage[key] : null)
+      },
+      crypto: {
+        randomUUID: () => options.uuid || "00000000-0000-4000-8000-000000000001"
+      },
+      globalThis: {}
     },
-    localStorage: {
-      getItem: (key) => (Object.prototype.hasOwnProperty.call(storage, key) ? storage[key] : null)
-    },
-    crypto: {
-      randomUUID: () => options.uuid || "00000000-0000-4000-8000-000000000001"
-    },
-    URL,
-    URLSearchParams,
-    console,
-    globalThis: {}
-  };
-
-  const context = vm.createContext(contextObj);
-  vm.runInContext(helperSrc, context, { filename: "instagram/_helper.js" });
-  const adapterFn = vm.runInContext("(" + body + ")", context, { filename: `instagram/${name}.js` });
-  assert.equal(typeof adapterFn, "function");
-  return { adapter: adapterFn, context };
+    returnContext: true
+  });
 }
 
 test("instagram/_helper.js and all 15 adapters satisfy syntax, @meta, and zero-duplication contracts", async () => {

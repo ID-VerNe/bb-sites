@@ -107,17 +107,12 @@ async function(args) {
     return matched?.name || sortLabelFallbacks[sortId] || sortId;
   }
 
-  const pinia = helper.getPinia();
-  const userStore = helper.getStore("user");
-  if (!userStore?.loggedIn) return { error: "Not logged in", hint: "Run: bb-browser open https://www.xiaohongshu.com/explore — then log in manually" };
-  if (!pinia?._s) {
-    return { error: "Page not ready", hint: "Ensure xiaohongshu.com is fully loaded" };
-  }
-
-  const searchStore = helper.getStore("search");
-  if (!searchStore) {
-    return { error: "Search store not found", hint: "Ensure xiaohongshu.com is fully loaded" };
-  }
+  const auth = helper.requirePiniaAndLogin({
+    storeName: "search",
+    storeMissingError: "Search store not found"
+  });
+  if (auth.error) return auth;
+  const searchStore = auth.store;
 
   let availableFilters = [];
   let appliedFilterParams = buildSearchFilters([], requestedSort);
@@ -208,23 +203,7 @@ async function(args) {
 
   helper.rememberNoteTokens(rawItems);
 
-  const notes = [];
-  for (const item of (Array.isArray(rawItems) ? rawItems : [])) {
-    if (limit !== null && notes.length >= limit) break;
-    const note = helper.mapNoteCardItem(item);
-    if (!note || !/^[a-f0-9]+$/i.test(String(note.note_id))) continue;
-    notes.push({
-      note_id: note.note_id,
-      xsec_token: note.xsec_token,
-      title: note.title,
-      type: note.type,
-      url: note.url,
-      author: note.author,
-      author_id: note.author_id,
-      likes: note.likes,
-      time: note.time
-    });
-  }
+  const notes = helper.projectNoteCards(rawItems, { includeCover: false, limit });
 
   if (captured && captured.success === false) {
     return {

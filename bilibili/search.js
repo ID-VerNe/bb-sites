@@ -22,10 +22,9 @@ async function(args) {
   const ps = Math.min(parseInt(args.count ?? args.max ?? args.limit) || 20, 50);
   const order = args.order || 'totalrank';
   const params = new URLSearchParams({search_type: 'video', keyword: query, page: String(page), page_size: String(ps), order});
-  const resp = await fetch('https://api.bilibili.com/x/web-interface/wbi/search/type?' + params, {credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
-  const d = await resp.json();
-  if (d.code !== 0) return {error: d.message || 'API error ' + d.code, hint: 'Not logged in?'};
+  const res = await biliFetchJson('https://api.bilibili.com/x/web-interface/wbi/search/type?' + params);
+  if (res.error) return res;
+  const d = res.raw;
   const stripHtml = s => (s || '').replace(/<[^>]*>/g, '');
   const videos = (d.data?.result || []).map(r => ({
     bvid: r.bvid,
@@ -36,7 +35,7 @@ async function(args) {
     danmaku: r.danmaku,
     like: r.like,
     favorites: r.favorites,
-    pub_date: r.pubdate ? new Date(r.pubdate * 1000).toISOString() : null,
+    pub_date: biliUnixToIso(r.pubdate),
     url: 'https://www.bilibili.com/video/' + r.bvid
   }));
   return {query, keyword: query, page, total: d.data?.numResults || 0, count: videos.length, videos};

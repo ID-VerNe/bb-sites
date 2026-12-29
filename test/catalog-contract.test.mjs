@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import vm from "node:vm";
 import {
   discoverSiteFiles,
   validateAdapterSource as sharedValidateAdapterSource,
   validateHelperSource,
 } from "../scripts/adapter-validation.mjs";
+import { loadAdapter } from "../scripts/vm-test-harness.mjs";
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(TEST_DIR, "..");
@@ -32,18 +32,7 @@ export function validateAdapterSource(expectedName, source) {
 }
 
 async function loadAdapterInVm(relPath, globals = {}) {
-  const source = await readFile(join(REPO_ROOT, relPath), "utf8");
-  const body = source.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
-  const context = vm.createContext({
-    console,
-    URL,
-    URLSearchParams,
-    globalThis: {},
-    ...globals,
-  });
-  const fn = vm.runInContext(`(${body})`, context, { filename: relPath });
-  assert.equal(typeof fn, "function");
-  return fn;
+  return loadAdapter(relPath, { globals: { globalThis: {}, ...globals } });
 }
 
 test("all catalog adapters satisfy @meta, canonical arg naming, and syntax contracts", async () => {

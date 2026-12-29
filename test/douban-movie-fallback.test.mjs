@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import vm from "node:vm";
+import { loadAdapter as loadVmAdapter, plain, jsonResponse } from "../scripts/vm-test-harness.mjs";
 
 // 这些用例只用桩替代 fetch，验证「可选增强全部失败时核心字段仍在」。
 // 跑法：node --test test/douban-movie-fallback.test.mjs
@@ -29,40 +28,18 @@ const SUBJECT = {
 };
 
 async function loadAdapter(fetchImpl) {
-  const source = await readFile(new URL("../douban/movie.js", import.meta.url), "utf8");
-  const patched = source.replace(
-    /async function\s*\(\s*args\s*\)\s*\{/,
-    "globalThis.__adapter = async function(args) {"
-  );
-  const context = vm.createContext({
+  return loadVmAdapter("douban/movie.js", {
     fetch: fetchImpl,
-    console,
-    URL,
-    // 详情页 fetch 失败时不应该走到 DOMParser
-    DOMParser: class {
-      constructor() {
-        throw new Error("DOMParser must not be used when the detail page fetch fails");
-      }
-    },
-    globalThis: {}
+    globals: {
+      // 详情页 fetch 失败时不应该走到 DOMParser
+      DOMParser: class {
+        constructor() {
+          throw new Error("DOMParser must not be used when the detail page fetch fails");
+        }
+      },
+      globalThis: {}
+    }
   });
-  vm.runInContext(patched, context, { filename: "douban/movie.js" });
-  assert.equal(typeof context.globalThis.__adapter, "function");
-  return context.globalThis.__adapter;
-}
-
-function jsonResponse(body, ok = true, status = 200) {
-  return {
-    ok,
-    status,
-    json: async () => body,
-    text: async () => JSON.stringify(body)
-  };
-}
-
-// adapter 在 vm realm 里执行，数组/对象原型与当前 realm 不同，比较前先归一化
-function plain(value) {
-  return JSON.parse(JSON.stringify(value));
 }
 
 test("keeps core fields when rexxar, the detail page and comments all fail", async () => {

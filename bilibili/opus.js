@@ -16,80 +16,34 @@ async function(args) {
   const id = args.id || args._positional?.[0];
   if (!id) return {error: 'Missing argument: id', hint: 'Usage: bilibili/opus <id>'};
 
-  const resp = await fetch('https://api.bilibili.com/x/polymer/web-dynamic/v1/detail?id=' + encodeURIComponent(id) + '&timezone_offset=-480', {credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status};
-  const d = await resp.json();
-  if (d.code !== 0) return {error: d.message || 'API error ' + d.code, hint: d.code === 4101128 ? 'Opus not found' : 'Not logged in?'};
+  const detailRes = await biliFetchJson(
+    'https://api.bilibili.com/x/polymer/web-dynamic/v1/detail?id=' + encodeURIComponent(id) + '&timezone_offset=-480',
+    { httpHint: null, codeHints: { 4101128: 'Opus not found' } }
+  );
+  if (detailRes.error) return detailRes;
 
-  const item = d.data?.item;
+  const item = detailRes.data?.item;
   if (!item) return {error: 'No data returned'};
 
-  const author = item.modules?.module_author;
-  const dynamic = item.modules?.module_dynamic;
-  const stat = item.modules?.module_stat;
+  const { dynamic } = biliExtractDynamicModules(item);
+  const result = biliMapDynamicBase(item, { includeAuthor: true, nestedStat: true });
+  biliMapDynamicMedia(result, item, dynamic, {
+    imageMode: 'dimensions',
+    includeArticleCovers: true,
+    includeOpus: true,
+    includeOpusParagraphs: true
+  });
 
-  const result = {
-    id: item.id_str,
-    type: item.type,
-    url: 'https://www.bilibili.com/opus/' + item.id_str,
-    author: author?.name,
-    author_mid: author?.mid,
-    author_face: author?.face,
-    pub_time: author?.pub_ts ? new Date(author.pub_ts * 1000).toISOString() : null,
-    text: dynamic?.desc?.text || null,
-    stat: {
-      comment: stat?.comment?.count,
-      forward: stat?.forward?.count,
-      like: stat?.like?.count
-    }
-  };
-
-  // Draw/image type
-  if (item.type === 'DYNAMIC_TYPE_DRAW' && dynamic?.major?.draw) {
-    result.images = (dynamic.major.draw.items || []).map(img => ({
-      src: img.src,
-      width: img.width,
-      height: img.height
-    }));
-  }
-
-  // Article type - prepare metadata and fetch full article body concurrently with replies
   const isArticle = item.type === 'DYNAMIC_TYPE_ARTICLE' && dynamic?.major?.article;
-  if (isArticle) {
-    const art = dynamic.major.article;
-    result.article = {id: art.id, title: art.title, covers: art.covers, url: 'https://www.bilibili.com/read/cv' + art.id};
-  }
-
-  // Opus rich text
-  if (dynamic?.major?.opus) {
-    const opus = dynamic.major.opus;
-    result.title = opus.title || null;
-    result.summary = opus.summary?.text || null;
-    // Extract full rich text content
-    if (opus.paragraphs) {
-      result.content = opus.paragraphs.map(p => {
-        if (p.text) return (p.text.nodes || []).map(n => n.word?.words || n.rich_text?.text || '').join('');
-        if (p.pic) return '[图片: ' + (p.pic.url || '') + ']';
-        return '';
-      }).filter(Boolean);
-    }
-    if (opus.pics?.length) {
-      result.images = opus.pics.map(p => ({src: p.url, width: p.width, height: p.height}));
-    }
-  }
 
   // Fetch article body (if article) and replies preview concurrently
   const oid = item.basic?.comment_id_str || id;
   const commentType = item.basic?.comment_type || 17;
   const [artData, rData] = await Promise.all([
     isArticle
-      ? fetch('https://api.bilibili.com/x/article/view?id=' + dynamic.major.article.id, {credentials: 'include'})
-          .then(r => r.json())
-          .catch(() => null)
+      ? biliFetchOptionalJson('https://api.bilibili.com/x/article/view?id=' + dynamic.major.article.id)
       : Promise.resolve(null),
-    fetch('https://api.bilibili.com/x/v2/reply?oid=' + encodeURIComponent(oid) + '&type=' + commentType + '&pn=1&ps=5&sort=1', {credentials: 'include'})
-      .then(r => r.json())
-      .catch(() => null)
+    biliFetchOptionalJson('https://api.bilibili.com/x/v2/reply?oid=' + encodeURIComponent(oid) + '&type=' + commentType + '&pn=1&ps=5&sort=1')
   ]);
 
   if (isArticle && artData && artData.code === 0 && artData.data) {
@@ -123,7 +77,7 @@ async function(args) {
       user: r.member?.uname,
       content: r.content?.message,
       like: r.like,
-      time: r.ctime ? new Date(r.ctime * 1000).toISOString() : null
+      time: biliUnixToIso(r.ctime)
     }));
   }
 

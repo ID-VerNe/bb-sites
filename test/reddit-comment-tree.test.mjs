@@ -1,36 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import vm from "node:vm";
+import { loadAdapter, plain } from "../scripts/vm-test-harness.mjs";
 
 // Unit & regression tests for O(N) Reddit comment tree traversal (reddit/thread.js)
 // and O(1) Map ancestor chain resolution (reddit/context.js).
 // Run: node --test test/reddit-comment-tree.test.mjs
 
-function plain(value) {
-  return JSON.parse(JSON.stringify(value));
-}
-
-function stripMeta(source) {
-  return source.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
-}
-
 async function loadRedditAdapter(filename, fetchImpl) {
-  const source = await readFile(new URL("../reddit/" + filename, import.meta.url), "utf8");
-  const body = stripMeta(source);
-  const context = vm.createContext({
+  return loadAdapter("reddit/" + filename, {
     fetch: fetchImpl,
-    URL,
-    URLSearchParams,
-    Map,
-    Set,
-    Array,
-    Object,
-    Number,
-    Math,
-    console
+    globals: {
+      Map,
+      Set,
+      Array,
+      Object,
+      Number,
+      Math
+    }
   });
-  return vm.runInContext("(" + body + ")", context, { filename: "reddit/" + filename });
 }
 
 function makeCommentNode(id, parentId, replies = [], extra = {}) {

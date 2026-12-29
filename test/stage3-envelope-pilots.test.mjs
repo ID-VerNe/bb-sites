@@ -5,6 +5,11 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
+import {
+  loadAdapter as loadVmAdapter,
+  plain,
+  jsonResponse as response,
+} from "../scripts/vm-test-harness.mjs";
 
 const edgeRepoEnv = process.env.PINIX_EDGE_REPO;
 const EDGE_REPO = edgeRepoEnv ? resolve(edgeRepoEnv) : null;
@@ -43,28 +48,7 @@ async function loadJSON(path) {
 }
 
 async function loadAdapter(path, fetchImpl) {
-  const adapterUrl = new URL("../" + path, import.meta.url);
-  const helperUrl = new URL("_helper.js", adapterUrl);
-  let helperSource = "";
-  try {
-    helperSource = (await readFile(helperUrl, "utf8")) + "\n";
-  } catch (err) {
-    if (!err || err.code !== "ENOENT") throw err;
-  }
-  const source = await readFile(adapterUrl, "utf8");
-  const patched = helperSource + source.replace(/async function\s*\(\s*args\s*\)\s*\{/, "globalThis.__adapter = async function(args) {");
-  const context = vm.createContext({ fetch: fetchImpl, console, URL, globalThis: {} });
-  vm.runInContext(patched, context, { filename: path });
-  assert.equal(typeof context.globalThis.__adapter, "function");
-  return context.globalThis.__adapter;
-}
-
-function response(body, ok = true, status = 200) {
-  return {
-    ok,
-    status,
-    json: async () => body
-  };
+  return loadVmAdapter(path, { fetch: fetchImpl, globals: { globalThis: {} } });
 }
 
 function envelopeFor(siteName, commandName, manifest, result, args = {}) {
@@ -79,10 +63,6 @@ function envelopeFor(siteName, commandName, manifest, result, args = {}) {
     result,
     retrievedAt: "2026-08-05T00:00:00.000Z"
   });
-}
-
-function plain(value) {
-  return JSON.parse(JSON.stringify(value));
 }
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));

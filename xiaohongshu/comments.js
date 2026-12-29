@@ -13,35 +13,12 @@
 */
 
 async function(args) {
-  if (!args.note_id) return { error: "Missing argument: note_id" };
-
-  const pinia = helper.getPinia();
-  const userStore = helper.getStore("user");
-  if (!userStore?.loggedIn) return { error: "Not logged in", hint: "Run: bb-browser open https://www.xiaohongshu.com/explore — then log in manually" };
-  if (!pinia?._s) {
-    return { error: "Page not ready", hint: "Ensure xiaohongshu.com is fully loaded" };
-  }
-
-  const resolved = helper.resolveNoteIdentity(args.note_id);
-  if (!resolved.noteId) {
-    return { error: "Invalid note_id", hint: "Pass a note ID or a full note URL" };
-  }
-  if (!resolved.xsecToken) {
-    return {
-      error: "Missing xsec token for note",
-      hint: "Pass a full note URL, or search/feed that note first so its token is available in the current page data"
-    };
-  }
-
-  let detail;
-  try {
-    detail = await helper.openNoteAndWait(resolved.noteId, resolved.xsecToken, true);
-  } catch (error) {
-    return {
-      error: error?.message || "Comments fetch failed",
-      hint: "The note may be unavailable, deleted, or restricted"
-    };
-  }
+  const loaded = await helper.loadNoteDetail(args.note_id, {
+    requireComments: true,
+    fallbackError: "Comments fetch failed"
+  });
+  if (loaded.error) return loaded;
+  const { resolved, detail } = loaded;
 
   const commentsState = detail?.comments || {};
   helper.rememberNoteTokens([{ id: resolved.noteId, xsecToken: resolved.xsecToken, noteCard: { noteId: resolved.noteId } }]);

@@ -11,16 +11,9 @@
 */
 
 async function(args) {
-  const pinia = helper.getPinia();
-  if (!pinia?._s) {
-    return { error: "Page not ready", hint: "Ensure xiaohongshu.com is fully loaded" };
-  }
-
-  const userStore = helper.getStore("user");
-  if (!userStore) {
-    return { error: "User store not found", hint: "Ensure xiaohongshu.com is fully loaded" };
-  }
-  if (!userStore.loggedIn) return { error: "Not logged in", hint: "Run: bb-browser open https://www.xiaohongshu.com/explore — then log in manually" };
+  const auth = helper.requirePiniaAndLogin({ piniaFirst: true });
+  if (auth.error) return auth;
+  const { userStore } = auth;
 
   const readStoreUser = () =>
     helper.normalizeUser(userStore.userInfo) || helper.normalizeUser(userStore.userPageData?.basicInfo);

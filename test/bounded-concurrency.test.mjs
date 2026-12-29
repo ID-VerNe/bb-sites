@@ -2,22 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
+import { loadAdapter as loadVmAdapter, plain, jsonResponse } from "../scripts/vm-test-harness.mjs";
 
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function plain(value) {
-  return JSON.parse(JSON.stringify(value));
-}
-
-function jsonResponse(body, ok = true, status = 200) {
-  return {
-    ok,
-    status,
-    json: async () => body,
-    text: async () => JSON.stringify(body)
-  };
 }
 
 function extractMeta(source, filePath) {
@@ -27,29 +15,7 @@ function extractMeta(source, filePath) {
 }
 
 async function loadAdapter(path, fetchImpl, extraGlobals = {}) {
-  const adapterUrl = new URL("../" + path, import.meta.url);
-  const helperUrl = new URL("_helper.js", adapterUrl);
-  let helperSource = "";
-  try {
-    helperSource = (await readFile(helperUrl, "utf8")) + "\n";
-  } catch (err) {
-    if (!err || err.code !== "ENOENT") throw err;
-  }
-  const source = await readFile(adapterUrl, "utf8");
-  const body = source.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
-  const wrapped = `(function() {\n${helperSource}\nreturn (${body});\n})()`;
-  const context = vm.createContext({
-    fetch: fetchImpl,
-    console,
-    URL,
-    URLSearchParams,
-    setTimeout,
-    clearTimeout,
-    ...extraGlobals
-  });
-  const fn = vm.runInContext(wrapped, context, { filename: path });
-  assert.equal(typeof fn, "function");
-  return fn;
+  return loadVmAdapter(path, { fetch: fetchImpl, globals: extraGlobals });
 }
 
 function createConcurrencyTracker(handler) {

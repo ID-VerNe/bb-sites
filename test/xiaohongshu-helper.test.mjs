@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
+import { stripMeta } from "../scripts/adapter-validation.mjs";
+import { runAdapter as runVmAdapter, plain } from "../scripts/vm-test-harness.mjs";
 
 // Mirrors bb-browser/packages/daemon/src/site-adapter.ts:L470-L478:
 // `(async function(){${helperScript}\nreturn (${jsBody})(${argsJson});})()`
@@ -9,16 +11,8 @@ import vm from "node:vm";
 
 const ADAPTER_NAMES = ["comments", "feed", "me", "note", "search", "user_posts"];
 
-function plain(value) {
-  return JSON.parse(JSON.stringify(value));
-}
-
 async function readXhsFile(filename) {
   return await readFile(new URL(`../xiaohongshu/${filename}`, import.meta.url), "utf8");
-}
-
-function stripMeta(source) {
-  return source.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
 }
 
 function createMockContext(overrides = {}) {
@@ -150,12 +144,7 @@ function createMockContext(overrides = {}) {
 }
 
 async function runAdapter(adapterName, args, context) {
-  const helperScript = (await readXhsFile("_helper.js")) + "\n";
-  const jsContent = await readXhsFile(`${adapterName}.js`);
-  const jsBody = stripMeta(jsContent);
-  const argsJson = JSON.stringify(args);
-  const script = `(async function(){${helperScript}\nreturn (${jsBody})(${argsJson});})()`;
-  return await vm.runInContext(script, context, { filename: `xiaohongshu/${adapterName}.js` });
+  return runVmAdapter(`xiaohongshu/${adapterName}.js`, args, { context });
 }
 
 test("xiaohongshu/_helper.js has no @meta and adapters have valid @meta with zero inline helper duplication", async () => {
@@ -913,3 +902,90 @@ test("warm xiaohongshu search, feed, and me runs complete in under 50ms without 
   assert.ok(meNetElapsed < 50, `Expected me network capture < 50ms, got ${meNetElapsed}ms`);
   assert.equal(meFetchSandbox.fetch, origMeFetch, "me.js must restore fetch in finally");
 });
+
+test("xiaohongshu adapters contain zero inline XHR/fetch monkey-patching and restore globals on thrown errors", async () => {
+  for (const name of ADAPTER_NAMES) {
+    const src = await readXhsFile(`${name}.js`);
+    assert.doesNotMatch(src, /XMLHttpRequest\.prototype\.(open|send)\s*=/, `${name}.js must not monkey-patch XMLHttpRequest.prototype`);
+    assert.doesNotMatch(src, /globalThis\.fetch\s*=/, `${name}.js must not monkey-patch globalThis.fetch`);
+  }
+
+  // Simulate an unexpected error thrown inside searchStore.mutateSearchValue to confirm finally restores XHR & fetch
+  const searchStore = {
+    filters: [{ id: "sort_type", filterTags: [{ id: "general", name: "综合" }] }],
+    searchContext: { pageSize: 20 },
+    mutateSearchValue() {
+      throw new Error("boom in mutateSearchValue");
+    }
+  };
+  const { context, sandbox } = createMockContext({
+    stores: new Map([
+      ["user", { loggedIn: true }],
+      ["search", searchStore]
+    ])
+  });
+  const origOpen = sandbox.XMLHttpRequest.prototype.open;
+  const origSend = sandbox.XMLHttpRequest.prototype.send;
+  const origFetch = sandbox.fetch;
+
+  const res = plain(await runAdapter("search", { query: "test", count: "5" }, context));
+  assert.match(res.error, /boom in mutateSearchValue/);
+  assert.equal(sandbox.XMLHttpRequest.prototype.open, origOpen, "XHR.prototype.open must be restored after throw");
+  assert.equal(sandbox.XMLHttpRequest.prototype.send, origSend, "XHR.prototype.send must be restored after throw");
+  assert.equal(sandbox.fetch, origFetch, "globalThis.fetch must be restored after throw");
+  assert.equal(searchStore.searchContext.pageSize, 20, "searchContext.pageSize must be restored after throw");
+});
+
+test("xiaohongshu loadNoteDetail maps missing/invalid/open errors and projectNoteCards preserves exact keys and limit", async () => {
+  const { context } = createMockContext({
+    stores: new Map([
+      ["user", { loggedIn: true }],
+      ["note", { noteDetailMap: {} }]
+    ])
+  });
+
+  // Missing note_id
+  const missingNote = plain(await runAdapter("note", {}, context));
+  assert.deepEqual(missingNote, { error: "Missing argument: note_id" });
+
+  // Missing xsec token
+  const missingToken = plain(await runAdapter("comments", { note_id: "69aa7160000000001b01634d" }, context));
+  assert.equal(missingToken.error, "Missing xsec token for note");
+
+  // openNoteAndWait failure mapped to caller fallback / error message
+  const failingStoreCtx = createMockContext({
+    stores: new Map([
+      ["user", { loggedIn: true }]
+    ])
+  });
+  const openFailNote = plain(await runAdapter("note", {
+    note_id: "https://www.xiaohongshu.com/explore/69aa7160000000001b01634d?xsec_token=tok1"
+  }, failingStoreCtx.context));
+  assert.equal(openFailNote.error, "Note store not found");
+  assert.equal(openFailNote.hint, "The note may be unavailable, deleted, or restricted");
+
+  const openFailComments = plain(await runAdapter("comments", {
+    note_id: "https://www.xiaohongshu.com/explore/69aa7160000000001b01634d?xsec_token=tok1"
+  }, failingStoreCtx.context));
+  assert.equal(openFailComments.error, "Note store not found");
+  assert.equal(openFailComments.hint, "The note may be unavailable, deleted, or restricted");
+
+  // Verify projectNoteCards directly for 9-field vs 10-field key order and limit capping
+  const helperSrc = await readXhsFile("_helper.js");
+  const projCtx = vm.createContext({ encodeURIComponent, console });
+  vm.runInContext(helperSrc, projCtx, { filename: "xiaohongshu/_helper.js" });
+  const raw = [
+    { id: "69aa7160000000001b01634d", xsecToken: "t1", noteCard: { displayTitle: "A", cover: { urlDefault: "https://img/1.jpg" } } },
+    { id: "not-hex!", xsecToken: "t2", noteCard: { displayTitle: "Skip" } },
+    { id: "69aa7160000000001b01634e", xsecToken: "t3", noteCard: { displayTitle: "B", cover: { urlDefault: "https://img/2.jpg" } } }
+  ];
+  const nine = plain(vm.runInContext("helper.projectNoteCards", projCtx)(raw, { includeCover: false, limit: 1 }));
+  assert.equal(nine.length, 1);
+  assert.deepEqual(Object.keys(nine[0]), ["note_id", "xsec_token", "title", "type", "url", "author", "author_id", "likes", "time"]);
+
+  const ten = plain(vm.runInContext("helper.projectNoteCards", projCtx)(raw, { includeCover: true }));
+  assert.equal(ten.length, 2);
+  assert.deepEqual(Object.keys(ten[0]), ["note_id", "xsec_token", "title", "type", "url", "author", "author_id", "likes", "time", "cover"]);
+  assert.equal(ten[0].cover, "https://img/1.jpg");
+});
+

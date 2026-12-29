@@ -14,15 +14,14 @@
 
 async function(args) {
   const ps = Math.min(parseInt(args.count) || 20, 50);
-  const resp = await fetch('https://api.bilibili.com/x/web-interface/history/cursor?ps=' + ps + '&type=archive', {credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
-  const d = await resp.json();
-  if (d.code !== 0) return {error: d.message || 'API error ' + d.code, hint: 'Not logged in?'};
+  const res = await biliFetchJson('https://api.bilibili.com/x/web-interface/history/cursor?ps=' + ps + '&type=archive');
+  if (res.error) return res;
+  const d = res.raw;
   if (!d.data?.list) return {error: 'No history data', hint: 'Not logged in?'};
 
   const items = (d.data.list || []).map(h => {
-    const progress = h.progress === -1 ? 'completed' : h.progress > 0 ? Math.floor(h.progress / 60) + ':' + String(h.progress % 60).padStart(2, '0') : 'not_started';
-    const duration_text = h.duration > 0 ? Math.floor(h.duration / 60) + ':' + String(h.duration % 60).padStart(2, '0') : null;
+    const progress = h.progress === -1 ? 'completed' : h.progress > 0 ? biliFormatDuration(h.progress) : 'not_started';
+    const duration_text = h.duration > 0 ? biliFormatDuration(h.duration) : null;
     return {
       bvid: h.history?.bvid,
       title: h.title,
@@ -33,7 +32,7 @@ async function(args) {
       duration_text,
       progress,
       progress_seconds: h.progress,
-      view_at: h.view_at ? new Date(h.view_at * 1000).toISOString() : null,
+      view_at: biliUnixToIso(h.view_at),
       tag_name: h.tag_name,
       url: h.history?.bvid ? 'https://www.bilibili.com/video/' + h.history.bvid : null
     };

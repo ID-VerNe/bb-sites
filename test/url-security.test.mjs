@@ -1,12 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import vm from "node:vm";
-import { HELPER_FILENAME } from "../scripts/adapter-validation.mjs";
-
-const REPO_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+import { loadAdapterSync, REPO_ROOT } from "../scripts/vm-test-harness.mjs";
 
 function collectAdapters(dir) {
   const results = [];
@@ -29,39 +26,26 @@ function parseMeta(source, relPath) {
 }
 
 function loadAdapter(relPath, { fetchImpl, xhrImpl, cookie = "csrftoken=test-csrf-token" } = {}) {
-  const fullPath = join(REPO_ROOT, relPath);
-  const source = readFileSync(fullPath, "utf8");
-  const body = source.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
-  const helperPath = join(dirname(fullPath), HELPER_FILENAME);
-  const helperSource = existsSync(helperPath) ? readFileSync(helperPath, "utf8") + "\n" : "";
-  const context = vm.createContext({
+  return loadAdapterSync(relPath, {
     fetch: fetchImpl || (async () => { throw new Error("unexpected fetch"); }),
-    XMLHttpRequest: xhrImpl || class UnexpectedXHR {
-      open(method, url) {
-        throw new Error(`unexpected XMLHttpRequest ${method} ${url}`);
-      }
+    globals: {
+      XMLHttpRequest: xhrImpl || class UnexpectedXHR {
+        open(method, url) {
+          throw new Error(`unexpected XMLHttpRequest ${method} ${url}`);
+        }
+      },
+      document: { cookie, querySelector: () => null },
+      DOMParser: class MockDOMParser {
+        parseFromString() {
+          return {
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            body: { textContent: "" },
+          };
+        }
+      },
     },
-    URL,
-    URLSearchParams,
-    encodeURIComponent,
-    document: { cookie, querySelector: () => null },
-    DOMParser: class MockDOMParser {
-      parseFromString() {
-        return {
-          querySelector: () => null,
-          querySelectorAll: () => [],
-          body: { textContent: "" },
-        };
-      }
-    },
-    console,
   });
-  if (helperSource) {
-    vm.runInContext(helperSource, context, { filename: join(dirname(relPath), HELPER_FILENAME) });
-  }
-  const fn = vm.runInContext(`(${body})`, context, { filename: relPath });
-  assert.equal(typeof fn, "function", `${relPath}: adapter must evaluate to a function`);
-  return fn;
 }
 
 test("all adapters have valid @meta JSON, valid regex patterns, and valid JS syntax", () => {

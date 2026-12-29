@@ -14,10 +14,9 @@
 
 async function(args) {
   const count = Math.min(parseInt(args.count) || 20, 50);
-  const resp = await fetch('https://api.bilibili.com/x/web-interface/wbi/search/square?limit=' + count, {credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
-  const d = await resp.json();
-  if (d.code !== 0) return {error: d.message || 'API error ' + d.code, hint: 'Not logged in?'};
+  const res = await biliFetchJson('https://api.bilibili.com/x/web-interface/wbi/search/square?limit=' + count);
+  if (res.error) return res;
+  const d = res.raw;
 
   const items = (d.data?.trending?.list || []).slice(0, count).map((item, i) => ({
     rank: i + 1,

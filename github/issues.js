@@ -14,26 +14,18 @@
 */
 
 async function(args) {
-  if (!args.repo) return {error: 'Missing argument: repo'};
-  const repoMatch = String(args.repo).match(/^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/);
-  if (!repoMatch || repoMatch[1] === '.' || repoMatch[1] === '..' || repoMatch[2] === '.' || repoMatch[2] === '..') {
-    return {error: 'Invalid argument: repo', hint: 'Use owner/repo format (e.g. ID-VerNe/bb-browser)'};
-  }
+  const parsed = parseGitHubRepo(args.repo, {
+    invalidHint: 'Use owner/repo format (e.g. ID-VerNe/bb-browser)'
+  });
+  if (parsed.error) return parsed;
   const state = args.state ? String(args.state) : 'open';
   if (state !== 'open' && state !== 'closed' && state !== 'all') {
     return {error: 'Invalid argument: state', hint: 'Allowed values: open, closed, all'};
   }
-  const repoPath = encodeURIComponent(repoMatch[1]) + '/' + encodeURIComponent(repoMatch[2]);
   const params = new URLSearchParams({state, per_page: '30'});
-  const resp = await new Promise((resolve, reject) => {
-    const x = new XMLHttpRequest();
-    x.open('GET', 'https://api.github.com/repos/' + repoPath + '/issues?' + params.toString());
-    x.setRequestHeader('Accept', 'application/vnd.github+json');
-    x.onload = () => resolve({status: x.status, text: x.responseText});
-    x.onerror = () => reject(new Error('Failed to fetch'));
-    x.send();
-  });
-  if (resp.status < 200 || resp.status >= 300) return {error: 'HTTP ' + resp.status};
+  const resp = await githubApiRequest('GET', parsed.apiUrl('/issues', params));
+  const apiErr = mapGitHubApiError(resp, args.repo, { minimal: true });
+  if (apiErr) return apiErr;
   const issues = JSON.parse(resp.text);
   return {
     repo: args.repo, state, count: issues.length,

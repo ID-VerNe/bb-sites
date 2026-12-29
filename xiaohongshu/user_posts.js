@@ -15,8 +15,8 @@
 async function(args) {
   if (!args.user_id) return { error: "Missing argument: user_id" };
 
-  const userStore = helper.getStore("user");
-  if (userStore && !userStore.loggedIn) return { error: "Not logged in", hint: "Run: bb-browser open https://www.xiaohongshu.com/explore — then log in manually" };
+  const auth = helper.requirePiniaAndLogin({ allowMissingUserStore: true });
+  if (auth.error) return auth;
 
   const userId = String(args.user_id).trim();
   if (!userId) return { error: "Missing argument: user_id" };
@@ -36,21 +36,7 @@ async function(args) {
   const activeIndex = state?.user?.activeTab?.index ?? 0;
   const selectedGroup = Array.isArray(noteGroups[activeIndex]) ? noteGroups[activeIndex] : helper.flattenNoteGroups(noteGroups);
   helper.rememberNoteTokens(selectedGroup);
-  const notes = selectedGroup
-    .map(helper.mapNoteCardItem)
-    .filter(Boolean)
-    .map((note) => ({
-      note_id: note.note_id,
-      xsec_token: note.xsec_token,
-      title: note.title,
-      type: note.type,
-      url: note.url,
-      author: note.author,
-      author_id: note.author_id,
-      likes: note.likes,
-      time: note.time,
-      cover: note.cover
-    }));
+  const notes = helper.projectNoteCards(selectedGroup, { includeCover: true });
 
   return {
     user_id: userId,

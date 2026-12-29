@@ -11,17 +11,12 @@
 */
 
 async function(args) {
-  const pinia = helper.getPinia();
-  const userStore = helper.getStore("user");
-  if (!userStore?.loggedIn) return { error: "Not logged in", hint: "Run: bb-browser open https://www.xiaohongshu.com/explore — then log in manually" };
-  if (!pinia?._s) {
-    return { error: "Page not ready", hint: "Ensure xiaohongshu.com is fully loaded" };
-  }
-
-  const feedStore = helper.getStore("feed");
-  if (!feedStore) {
-    return { error: "Feed store not found", hint: "Ensure xiaohongshu.com is fully loaded" };
-  }
+  const auth = helper.requirePiniaAndLogin({
+    storeName: "feed",
+    storeMissingError: "Feed store not found"
+  });
+  if (auth.error) return auth;
+  const feedStore = auth.store;
 
   let feeds = helper.toPlain(feedStore.feeds || []);
   if (!Array.isArray(feeds) || feeds.length === 0) {
