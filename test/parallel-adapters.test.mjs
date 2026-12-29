@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
+import { loadAdapter as loadVmAdapter, plain, jsonResponse } from "../scripts/vm-test-harness.mjs";
 
 const ADAPTER_FILES = [
   "weibo/favorites.js",
@@ -15,46 +16,8 @@ const ADAPTER_FILES = [
   "xiaoyuzhoufm/episode.js",
 ];
 
-function plain(value) {
-  return JSON.parse(JSON.stringify(value));
-}
-
-function jsonResponse(body, { ok = true, status = 200, headers = null } = {}) {
-  return {
-    ok,
-    status,
-    headers: headers
-      ? {
-          get(name) {
-            const key = name.toLowerCase();
-            for (const [k, v] of Object.entries(headers)) {
-              if (k.toLowerCase() === key) return String(v);
-            }
-            return null;
-          },
-        }
-      : undefined,
-    json: async () => body,
-    text: async () => (typeof body === "string" ? body : JSON.stringify(body)),
-  };
-}
-
 async function loadAdapter(relPath, fetchImpl, extraGlobals = {}) {
-  const source = await readFile(new URL("../" + relPath, import.meta.url), "utf8");
-  const stripped = source.replace(/\/\*[\s\S]*?\*\//, "").trim();
-  const script = new vm.Script("(" + stripped + ")", { filename: relPath });
-  const context = vm.createContext({
-    fetch: fetchImpl,
-    console,
-    URL,
-    URLSearchParams,
-    setTimeout,
-    clearTimeout,
-    ...extraGlobals,
-  });
-  const fn = script.runInContext(context);
-  assert.equal(typeof fn, "function");
-  return fn;
+  return loadVmAdapter(relPath, { fetch: fetchImpl, globals: extraGlobals });
 }
 
 /**

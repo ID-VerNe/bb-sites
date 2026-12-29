@@ -1,11 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import vm from "node:vm";
-
-const REPO_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+import { join } from "node:path";
+import { loadAdapterSync, REPO_ROOT } from "../scripts/vm-test-harness.mjs";
 
 function createMockDomParser(docOverrides = {}) {
   return class MockDOMParser {
@@ -39,18 +36,11 @@ function createMockDomParser(docOverrides = {}) {
 }
 
 function loadAdapter(relPath, { fetchImpl, docOverrides, location, checkHtmlResponse } = {}) {
-  const source = readFileSync(join(REPO_ROOT, relPath), "utf8");
-  const body = source.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
   const globals = {
     fetch: fetchImpl || (async () => {
       throw new Error("unexpected fetch");
     }),
-    URL,
-    URLSearchParams,
-    encodeURIComponent,
-    decodeURIComponent,
     DOMParser: createMockDomParser(docOverrides),
-    console,
   };
   if (location !== undefined) {
     globals.location = location;
@@ -58,8 +48,7 @@ function loadAdapter(relPath, { fetchImpl, docOverrides, location, checkHtmlResp
   if (checkHtmlResponse !== undefined) {
     globals.__bbCheckHtmlResponse = checkHtmlResponse;
   }
-  const context = vm.createContext(globals);
-  return vm.runInContext(`(${body})`, context, { filename: relPath });
+  return loadAdapterSync(relPath, { globals });
 }
 
 function assertStructuredError(res, expectedActionPrefix, label) {

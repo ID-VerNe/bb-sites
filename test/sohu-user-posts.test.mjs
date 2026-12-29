@@ -1,14 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import vm from "node:vm";
+import { loadAdapter, plain } from "../scripts/vm-test-harness.mjs";
 
 // VM regression tests for sohu/user_posts.js incremental parsing, reflow avoidance, and bounded scrolling.
 // Run: node --test test/sohu-user-posts.test.mjs
-
-function plain(value) {
-  return JSON.parse(JSON.stringify(value));
-}
 
 function makeCard({ id, suffix = "12345", title, dateText, reads = "100", comments = "5", cover = "//img.sohu.com/a.jpg", onQuery }) {
   const imgEl = cover ? { src: cover, dataset: {} } : null;
@@ -45,9 +41,6 @@ function makeCard({ id, suffix = "12345", title, dateText, reads = "100", commen
 }
 
 async function loadSohuAdapter({ cardsRef, footersRef = [], onScroll, xptInUrl = "test-xpt" }) {
-  const source = await readFile(new URL("../sohu/user_posts.js", import.meta.url), "utf8");
-  const body = source.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
-
   let innerTextReads = 0;
   const docBody = {};
   Object.defineProperty(docBody, "innerText", {
@@ -77,21 +70,19 @@ async function loadSohuAdapter({ cardsRef, footersRef = [], onScroll, xptInUrl =
     },
   };
 
-  const context = vm.createContext({
-    document: doc,
-    window: win,
-    location: { search: xptInUrl ? `?xpt=${encodeURIComponent(xptInUrl)}` : "" },
-    URLSearchParams,
-    Date,
-    Set,
-    console,
-    setTimeout: (fn) => {
-      fn();
-      return 0;
+  const fn = await loadAdapter("sohu/user_posts.js", {
+    globals: {
+      document: doc,
+      window: win,
+      location: { search: xptInUrl ? `?xpt=${encodeURIComponent(xptInUrl)}` : "" },
+      Date,
+      Set,
+      setTimeout: (cb) => {
+        cb();
+        return 0;
+      },
     },
   });
-
-  const fn = vm.runInContext("(" + body + ")", context, { filename: "sohu/user_posts.js" });
   return {
     adapter: fn,
     getScrollCount: () => scrollCount,
@@ -252,7 +243,6 @@ test("sohu/user_posts.js eliminates fixed 1500ms sleeps and settles 20 scroll ap
     "sohu/user_posts.js must not contain unconditional 1500ms setTimeout sleeps"
   );
 
-  const body = source.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
   const cards = [makeCard({ id: "1", title: "Initial Post", dateText: "刚刚" })];
   const footerEl = { style: { display: "none" }, textContent: "暂无更多内容" };
   let totalScrolls = 0;
@@ -315,20 +305,16 @@ test("sohu/user_posts.js eliminates fixed 1500ms sleeps and settles 20 scroll ap
     },
   };
 
-  const context = vm.createContext({
-    document: doc,
-    window: win,
-    location: { search: "?xpt=bench-xpt" },
-    MutationObserver: MockMutationObserver,
-    URLSearchParams,
-    Date,
-    Set,
-    console,
-    setTimeout,
-    clearTimeout,
+  const adapter = await loadAdapter("sohu/user_posts.js", {
+    globals: {
+      document: doc,
+      window: win,
+      location: { search: "?xpt=bench-xpt" },
+      MutationObserver: MockMutationObserver,
+      Date,
+      Set,
+    },
   });
-
-  const adapter = vm.runInContext("(" + body + ")", context, { filename: "sohu/user_posts.js" });
   const t0 = Date.now();
   const res = plain(await adapter({ xpt: "bench-xpt", days: "90" }));
   const elapsed = Date.now() - t0;

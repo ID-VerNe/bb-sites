@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
+import { loadAdapter, plain, jsonResponse } from "../scripts/vm-test-harness.mjs";
 
 // VM mock tests for twitter/_helper.js and all nine twitter/*.js adapters.
 // Run: node --test test/twitter-adapters.test.mjs
@@ -31,19 +32,6 @@ function expectedHeaders(ct0, extra = {}) {
   };
 }
 
-function plain(value) {
-  return JSON.parse(JSON.stringify(value));
-}
-
-function jsonResponse(body, ok = true, status = 200) {
-  return {
-    ok,
-    status,
-    json: async () => body,
-    text: async () => JSON.stringify(body)
-  };
-}
-
 async function readTwitterFile(filename) {
   return readFile(new URL("../twitter/" + filename, import.meta.url), "utf8");
 }
@@ -57,10 +45,6 @@ function parseMetaAndBody(source, filename) {
 }
 
 async function loadTwitterAdapter(name, options = {}) {
-  const helperSrc = await readTwitterFile("_helper.js");
-  const adapterSrc = await readTwitterFile(name + ".js");
-  const { body } = parseMetaAndBody(adapterSrc, `twitter/${name}.js`);
-
   const cookie = options.cookie !== undefined ? options.cookie : "ct0=test_ct0_token; auth_token=abc";
   const pathname = options.pathname || "/home";
   const webpackModules = options.webpackModules || null;
@@ -85,29 +69,19 @@ async function loadTwitterAdapter(name, options = {}) {
       : {})
   };
 
-  const contextObj = {
-    document: doc,
-    window: win,
+  return loadAdapter(`twitter/${name}.js`, {
     fetch: options.fetch || (async () => { throw new Error("unexpected fetch"); }),
-    performance: options.performance || { getEntriesByType: () => [] },
-    URL,
-    URLSearchParams,
-    console,
-    setTimeout: options.setTimeout || ((fn) => { fn(); return 0; }),
-    atob: globalThis.atob,
-    globalThis: {}
-  };
-
-  const context = vm.createContext(contextObj);
-  vm.runInContext(helperSrc, context, { filename: "twitter/_helper.js" });
-
-  if (options.onContextReady) {
-    options.onContextReady(context);
-  }
-
-  const adapterFn = vm.runInContext("(" + body + ")", context, { filename: `twitter/${name}.js` });
-  assert.equal(typeof adapterFn, "function");
-  return { adapter: adapterFn, context };
+    globals: {
+      document: doc,
+      window: win,
+      performance: options.performance || { getEntriesByType: () => [] },
+      setTimeout: options.setTimeout || ((fn) => { fn(); return 0; }),
+      atob: globalThis.atob,
+      globalThis: {}
+    },
+    onContextReady: options.onContextReady,
+    returnContext: true
+  });
 }
 
 test("all twitter adapters pass @meta JSON parsing and vm.Script / new Function syntax validation", async () => {

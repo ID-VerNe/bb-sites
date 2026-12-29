@@ -1,27 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import vm from "node:vm";
+import { loadAdapter, plain } from "../scripts/vm-test-harness.mjs";
 
 // Regression tests for upstream limit clamping and pre-map capping across:
 // producthunt/today.js, zhihu/hot.js, twitter/search.js, boss/search.js, xiaohongshu/search.js
 // Run: node --test test/overfetch-capping.test.mjs
 
-function plain(value) {
-  return JSON.parse(JSON.stringify(value));
-}
-
-function stripMeta(source) {
-  return source.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
-}
-
 async function loadStandaloneAdapter(relPath, sandboxOverrides = {}) {
-  const source = await readFile(new URL("../" + relPath, import.meta.url), "utf8");
-  const body = stripMeta(source);
   const sandbox = {
-    console,
-    URL,
-    URLSearchParams,
     Date,
     Math,
     JSON,
@@ -35,16 +22,13 @@ async function loadStandaloneAdapter(relPath, sandboxOverrides = {}) {
     Boolean,
     RegExp,
     Error,
-    encodeURIComponent,
-    decodeURIComponent,
     document: { querySelector: () => null, querySelectorAll: () => [], title: "", cookie: "" },
     location: { href: "https://example.com/", search: "" },
     window: {},
     ...sandboxOverrides
   };
   sandbox.globalThis = sandbox;
-  const ctx = vm.createContext(sandbox);
-  return vm.runInContext("(" + body + ")", ctx, { filename: relPath });
+  return loadAdapter(relPath, { globals: sandbox });
 }
 
 test("producthunt/today.js passes clamped $first GraphQL variable and stops mapping at count", async () => {
@@ -229,10 +213,6 @@ test("boss/search.js passes clamped pageSize and slices rawJobs before mapping",
 });
 
 test("twitter/search.js requests remaining page size across pages, clamps count >= 1, and caps collect before mapping", async () => {
-  const helperSrc = await readFile(new URL("../twitter/_helper.js", import.meta.url), "utf8");
-  const searchSrc = await readFile(new URL("../twitter/search.js", import.meta.url), "utf8");
-  const searchBody = stripMeta(searchSrc);
-
   const requestedCounts = [];
   let excessTweetReads = 0;
 
@@ -274,10 +254,7 @@ test("twitter/search.js requests remaining page size across pages, clamps count 
 
   let mode = "small";
   let pageNum = 0;
-  const context = vm.createContext({
-    document: { cookie: "ct0=test_ct0_token" },
-    window: { location: { pathname: "/search" } },
-    performance: { getEntriesByType: () => [] },
+  const adapter = await loadAdapter("twitter/search.js", {
     fetch: async (url) => {
       const vars = JSON.parse(decodeURIComponent(url.match(/variables=([^&]+)/)[1]));
       requestedCounts.push(vars.count);
@@ -293,13 +270,13 @@ test("twitter/search.js requests remaining page size across pages, clamps count 
       }
       return { ok: true, status: 200, json: async () => makePageEntries(1, 5, null) };
     },
-    URL,
-    URLSearchParams,
-    console,
-    setTimeout: (fn) => { fn(); return 0; }
+    globals: {
+      document: { cookie: "ct0=test_ct0_token" },
+      window: { location: { pathname: "/search" } },
+      performance: { getEntriesByType: () => [] },
+      setTimeout: (fn) => { fn(); return 0; }
+    }
   });
-  vm.runInContext(helperSrc, context, { filename: "twitter/_helper.js" });
-  const adapter = vm.runInContext("(" + searchBody + ")", context, { filename: "twitter/search.js" });
 
   // 1. Small count=5 requests count=5 and does not read/map items beyond 5
   mode = "small";
@@ -329,10 +306,6 @@ test("twitter/search.js requests remaining page size across pages, clamps count 
 });
 
 test("xiaohongshu/search.js clamps pageSize, restores previous pageSize in finally, and pre-map caps notes", async () => {
-  const helperSrc = await readFile(new URL("../xiaohongshu/_helper.js", import.meta.url), "utf8");
-  const searchSrc = await readFile(new URL("../xiaohongshu/search.js", import.meta.url), "utf8");
-  const searchBody = stripMeta(searchSrc);
-
   const seenPageSizes = [];
   let excessMapped = 0;
 
@@ -421,30 +394,30 @@ test("xiaohongshu/search.js clamps pageSize, restores previous pageSize in final
   sandbox.window = sandbox;
   sandboxRef = sandbox;
 
-  const ctx = vm.createContext(sandbox);
   const runSearch = async (args) => {
-    let mapCalls = 0;
-    const script = `(async function(){
-      ${helperSrc}
-      const __origMap = helper.mapNoteCardItem;
-      helper.mapNoteCardItem = function(item) {
-        if (globalThis.__countMapCalls) globalThis.__mapCalls++;
-        return __origMap(item);
-      };
-      const __origRemember = helper.rememberNoteTokens;
-      helper.rememberNoteTokens = function(items) {
-        globalThis.__countMapCalls = false;
-        const r = __origRemember(items);
-        globalThis.__countMapCalls = true;
-        return r;
-      };
-      globalThis.__mapCalls = 0;
-      globalThis.__countMapCalls = false;
-      return (${searchBody})(${JSON.stringify(args)});
-    })()`;
-    const res = plain(await vm.runInContext(script, ctx, { filename: "xiaohongshu/search.js" }));
-    mapCalls = sandbox.__mapCalls;
-    return { res, mapCalls };
+    const adapter = await loadAdapter("xiaohongshu/search.js", {
+      globals: sandbox,
+      onContextReady(ctx) {
+        vm.runInContext(`
+          const __origMap = helper.mapNoteCardItem;
+          helper.mapNoteCardItem = function(item) {
+            if (globalThis.__countMapCalls) globalThis.__mapCalls++;
+            return __origMap(item);
+          };
+          const __origRemember = helper.rememberNoteTokens;
+          helper.rememberNoteTokens = function(items) {
+            globalThis.__countMapCalls = false;
+            const r = __origRemember(items);
+            globalThis.__countMapCalls = true;
+            return r;
+          };
+          globalThis.__mapCalls = 0;
+          globalThis.__countMapCalls = false;
+        `, ctx);
+      }
+    });
+    const res = plain(await adapter(args));
+    return { res, mapCalls: sandbox.__mapCalls };
   };
 
   // count=5 -> pageSize=5 during request, restored to 20 after, and maps only 5 notes

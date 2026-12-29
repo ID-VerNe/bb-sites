@@ -1,14 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import vm from "node:vm";
+import { loadAdapter, plain } from "../scripts/vm-test-harness.mjs";
 
 // VM regression tests for youtube/transcript.js bounded DOM condition waits.
 // Run: node --test test/youtube-transcript.test.mjs
-
-function plain(value) {
-  return JSON.parse(JSON.stringify(value));
-}
 
 function makeSegment(timeText, text) {
   return {
@@ -27,9 +23,6 @@ async function loadYouTubeTranscript({
   panel,
   useFakeClock = true,
 }) {
-  const source = await readFile(new URL("../youtube/transcript.js", import.meta.url), "utf8");
-  const body = source.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
-
   let now = 1000;
   const sleeps = [];
   const fakeDate = { now: () => now };
@@ -40,29 +33,28 @@ async function loadYouTubeTranscript({
     return 0;
   };
 
-  const context = vm.createContext({
-    location: { href },
-    window: {
-      ytInitialPlayerResponse: {
-        captions: {
-          playerCaptionsTracklistRenderer: {
-            captionTracks: tracks,
+  const fn = await loadAdapter("youtube/transcript.js", {
+    globals: {
+      location: { href },
+      window: {
+        ytInitialPlayerResponse: {
+          captions: {
+            playerCaptionsTracklistRenderer: {
+              captionTracks: tracks,
+            },
           },
         },
       },
-    },
-    document: {
-      querySelector(sel) {
-        if (sel.includes("engagement-panel-searchable-transcript")) return panel;
-        return null;
+      document: {
+        querySelector(sel) {
+          if (sel.includes("engagement-panel-searchable-transcript")) return panel;
+          return null;
+        },
       },
+      Date: useFakeClock ? fakeDate : Date,
+      setTimeout: useFakeClock ? fakeSetTimeout : setTimeout,
     },
-    Date: useFakeClock ? fakeDate : Date,
-    setTimeout: useFakeClock ? fakeSetTimeout : setTimeout,
-    console,
   });
-
-  const fn = vm.runInContext("(" + body + ")", context, { filename: "youtube/transcript.js" });
   return { adapter: fn, sleeps };
 }
 

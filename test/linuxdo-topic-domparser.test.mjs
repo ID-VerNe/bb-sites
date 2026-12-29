@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import vm from "node:vm";
+import { loadAdapter, jsonResponse } from "../scripts/vm-test-harness.mjs";
 
 // Regression tests for linuxdo/topic.js HTML-to-text parsing.
 // Run: node --test test/linuxdo-topic-domparser.test.mjs
@@ -9,36 +9,14 @@ import vm from "node:vm";
 const TOPIC_URL = "https://linux.do/t/123.json";
 
 async function loadTopicAdapter(fetchImpl, { domParserImpl, documentImpl } = {}) {
-  const [helperSource, source] = await Promise.all([
-    readFile(new URL("../linuxdo/_helper.js", import.meta.url), "utf8"),
-    readFile(new URL("../linuxdo/topic.js", import.meta.url), "utf8")
-  ]);
-  const patched = source.replace(
-    /async function\s*\(\s*args\s*\)\s*\{/,
-    "globalThis.__adapter = async function(args) {"
-  );
-  const context = vm.createContext({
+  return loadAdapter("linuxdo/topic.js", {
     fetch: fetchImpl,
-    console,
-    URL,
-    DOMParser: domParserImpl,
-    document: documentImpl,
-    globalThis: {}
+    globals: {
+      DOMParser: domParserImpl,
+      document: documentImpl,
+      globalThis: {}
+    }
   });
-  vm.runInContext(helperSource + "\n" + patched, context, { filename: "linuxdo/topic.js" });
-  assert.equal(typeof context.globalThis.__adapter, "function");
-  return context.globalThis.__adapter;
-}
-
-function jsonResponse(body, ok = true, status = 200) {
-  return {
-    ok,
-    status,
-    headers: {
-      get: (name) => (name.toLowerCase() === "content-type" ? "application/json; charset=utf-8" : null)
-    },
-    text: async () => JSON.stringify(body)
-  };
 }
 
 function makeTopicPayload(posts) {

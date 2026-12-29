@@ -408,6 +408,101 @@ async function openNoteAndWait(noteId, xsecToken, requireComments = false) {
   return detail;
 }
 
+const LOGIN_REQUIRED_ERROR = {
+  error: "Not logged in",
+  hint: "Run: bb-browser open https://www.xiaohongshu.com/explore — then log in manually"
+};
+const PAGE_NOT_READY_ERROR = {
+  error: "Page not ready",
+  hint: "Ensure xiaohongshu.com is fully loaded"
+};
+
+function requirePiniaAndLogin(options = {}) {
+  if (options.allowMissingUserStore) {
+    const userStore = getStore("user");
+    if (userStore && !userStore.loggedIn) return { ...LOGIN_REQUIRED_ERROR };
+    return { pinia: getPinia(), userStore, store: null };
+  }
+
+  const pinia = getPinia();
+  const userStore = getStore("user");
+
+  if (options.piniaFirst) {
+    if (!pinia?._s) return { ...PAGE_NOT_READY_ERROR };
+    if (!userStore) {
+      return { error: "User store not found", hint: "Ensure xiaohongshu.com is fully loaded" };
+    }
+    if (!userStore.loggedIn) return { ...LOGIN_REQUIRED_ERROR };
+    return { pinia, userStore, store: null };
+  }
+
+  if (!userStore?.loggedIn) return { ...LOGIN_REQUIRED_ERROR };
+  if (!pinia?._s) return { ...PAGE_NOT_READY_ERROR };
+
+  let store = null;
+  if (options.storeName) {
+    store = getStore(options.storeName);
+    if (!store) {
+      return {
+        error: options.storeMissingError || `${options.storeName} store not found`,
+        hint: "Ensure xiaohongshu.com is fully loaded"
+      };
+    }
+  }
+  return { pinia, userStore, store };
+}
+
+async function loadNoteDetail(noteIdInput, { requireComments = false, fallbackError = "Note fetch failed" } = {}) {
+  if (!noteIdInput) return { error: "Missing argument: note_id" };
+
+  const auth = requirePiniaAndLogin();
+  if (auth.error) return auth;
+
+  const resolved = resolveNoteIdentity(noteIdInput);
+  if (!resolved.noteId) {
+    return { error: "Invalid note_id", hint: "Pass a note ID or a full note URL" };
+  }
+  if (!resolved.xsecToken) {
+    return {
+      error: "Missing xsec token for note",
+      hint: "Pass a full note URL, or search/feed that note first so its token is available in the current page data"
+    };
+  }
+
+  try {
+    const detail = await openNoteAndWait(resolved.noteId, resolved.xsecToken, requireComments);
+    return { resolved, detail };
+  } catch (error) {
+    return {
+      error: error?.message || fallbackError,
+      hint: "The note may be unavailable, deleted, or restricted"
+    };
+  }
+}
+
+function projectNoteCards(rawItems, { includeCover = false, limit = null } = {}) {
+  const notes = [];
+  for (const item of (Array.isArray(rawItems) ? rawItems : [])) {
+    if (limit !== null && notes.length >= limit) break;
+    const note = helper.mapNoteCardItem(item);
+    if (!note) continue;
+    const projected = {
+      note_id: note.note_id,
+      xsec_token: note.xsec_token,
+      title: note.title,
+      type: note.type,
+      url: note.url,
+      author: note.author,
+      author_id: note.author_id,
+      likes: note.likes,
+      time: note.time
+    };
+    if (includeCover) projected.cover = note.cover;
+    notes.push(projected);
+  }
+  return notes;
+}
+
 const helper = {
   sleep,
   getPinia,
@@ -431,5 +526,8 @@ const helper = {
   resolveNoteToken,
   resolveNoteIdentity,
   navigate,
-  openNoteAndWait
+  openNoteAndWait,
+  requirePiniaAndLogin,
+  loadNoteDetail,
+  projectNoteCards
 };

@@ -16,16 +16,14 @@ async function(args) {
   const bvid = args.bvid || args._positional?.[0];
   if (!bvid) return {error: 'Missing argument: bvid'};
   const encodedBvid = encodeURIComponent(bvid);
-  const [resp, d2] = await Promise.all([
-    fetch('https://api.bilibili.com/x/web-interface/view?bvid=' + encodedBvid, {credentials: 'include'}),
-    fetch('https://api.bilibili.com/x/web-interface/archive/related?bvid=' + encodedBvid, {credentials: 'include'})
-      .then(r => r.json())
-      .catch(() => null)
+  const [viewRes, d2] = await Promise.all([
+    biliFetchJson('https://api.bilibili.com/x/web-interface/view?bvid=' + encodedBvid, {
+      codeHints: { [-404]: 'Video not found' }
+    }),
+    biliFetchOptionalJson('https://api.bilibili.com/x/web-interface/archive/related?bvid=' + encodedBvid)
   ]);
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
-  const d = await resp.json();
-  if (d.code !== 0) return {error: d.message || 'API error ' + d.code, hint: d.code === -404 ? 'Video not found' : 'Not logged in?'};
-  const v = d.data;
+  if (viewRes.error) return viewRes;
+  const v = viewRes.data;
   const result = {
     bvid: v.bvid,
     aid: v.aid,
@@ -33,13 +31,13 @@ async function(args) {
     description: v.desc,
     cover: v.pic,
     duration: v.duration,
-    duration_text: Math.floor(v.duration / 60) + ':' + String(v.duration % 60).padStart(2, '0'),
+    duration_text: biliFormatDuration(v.duration),
     author: v.owner?.name,
     author_mid: v.owner?.mid,
     author_face: v.owner?.face,
     category: v.tname,
     tags: v.tag || null,
-    pub_date: v.pubdate ? new Date(v.pubdate * 1000).toISOString() : null,
+    pub_date: biliUnixToIso(v.pubdate),
     stat: {
       view: v.stat?.view,
       like: v.stat?.like,

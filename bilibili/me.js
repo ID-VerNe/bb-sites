@@ -11,15 +11,12 @@
 */
 
 async function(args) {
-  const [resp, statData] = await Promise.all([
-    fetch('https://api.bilibili.com/x/web-interface/nav', {credentials: 'include'}),
-    fetch('https://api.bilibili.com/x/web-interface/nav/stat', {credentials: 'include'})
-      .then(r => r.json())
-      .catch(() => null)
+  const [navRes, statData] = await Promise.all([
+    biliFetchJson('https://api.bilibili.com/x/web-interface/nav'),
+    biliFetchOptionalJson('https://api.bilibili.com/x/web-interface/nav/stat')
   ]);
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
-  const d = await resp.json();
-  if (d.code !== 0) return {error: d.message || 'API error ' + d.code, hint: 'Not logged in?'};
+  if (navRes.error) return navRes;
+  const d = navRes.raw;
   if (!d.data?.isLogin) return {error: 'Not logged in', hint: 'Please log in to bilibili.com first'};
   const u = d.data;
   const result = {

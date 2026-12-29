@@ -23,17 +23,19 @@ async function(args) {
   const sort = args.sort !== undefined ? parseInt(args.sort) : 2;
 
   // First get aid from bvid
-  const viewResp = await fetch('https://api.bilibili.com/x/web-interface/view?bvid=' + encodeURIComponent(bvid), {credentials: 'include'});
-  if (!viewResp.ok) return {error: 'HTTP ' + viewResp.status, hint: 'Not logged in?'};
-  const viewData = await viewResp.json();
-  if (viewData.code !== 0) return {error: viewData.message || 'Failed to get video info', hint: viewData.code === -404 ? 'Video not found' : 'Not logged in?'};
-  const aid = viewData.data?.aid;
+  const viewRes = await biliFetchJson(
+    'https://api.bilibili.com/x/web-interface/view?bvid=' + encodeURIComponent(bvid),
+    { defaultError: 'Failed to get video info', codeHints: { [-404]: 'Video not found' } }
+  );
+  if (viewRes.error) return viewRes;
+  const aid = viewRes.data?.aid;
 
   // Fetch comments using aid
-  const resp = await fetch('https://api.bilibili.com/x/v2/reply?type=1&oid=' + aid + '&pn=' + pn + '&ps=' + ps + '&sort=' + sort, {credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
-  const d = await resp.json();
-  if (d.code !== 0) return {error: d.message || 'API error ' + d.code, hint: 'Not logged in?'};
+  const replyRes = await biliFetchJson(
+    'https://api.bilibili.com/x/v2/reply?type=1&oid=' + aid + '&pn=' + pn + '&ps=' + ps + '&sort=' + sort
+  );
+  if (replyRes.error) return replyRes;
+  const d = replyRes.raw;
 
   const formatReply = r => ({
     rpid: r.rpid_str,
@@ -43,12 +45,12 @@ async function(args) {
     content: r.content?.message,
     like: r.like,
     reply_count: r.rcount,
-    time: r.ctime ? new Date(r.ctime * 1000).toISOString() : null,
+    time: biliUnixToIso(r.ctime),
     sub_replies: (r.replies || []).slice(0, 3).map(sr => ({
       user: sr.member?.uname,
       content: sr.content?.message,
       like: sr.like,
-      time: sr.ctime ? new Date(sr.ctime * 1000).toISOString() : null
+      time: biliUnixToIso(sr.ctime)
     }))
   });
 
@@ -63,7 +65,7 @@ async function(args) {
   return {
     bvid,
     aid,
-    title: viewData.data?.title,
+    title: viewRes.data?.title,
     page: pn,
     total: d.data?.page?.count || 0,
     count: comments.length,
