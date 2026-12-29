@@ -342,8 +342,8 @@ const PLATFORM_INFO = {
   twitter: {
     enName: "Twitter/X",
     zhName: "Twitter/X",
-    enDesc: "Profile, timelines, threads, search, bookmarks, DMs, notifications",
-    zhDesc: "用户资料、时间线、推文线程、搜索、书签、私信、通知",
+    enDesc: "Profile, timelines, threads, search, bookmarks, DMs, notifications & reply",
+    zhDesc: "用户资料、时间线、推文线程、搜索、书签、私信、通知与回复",
   },
   v2ex: {
     enName: "V2EX",

@@ -529,3 +529,72 @@ async function fetchTwitterHomeTimeline(args, operationName, fallbackQueryId) {
 
   return {count: tweets.length, tweets};
 }
+
+/**
+ * POST a GraphQL mutation (e.g. CreateTweet) to x.com's internal API.
+ * Normalizes network errors, non-2xx responses, HTML challenge pages and invalid JSON.
+ */
+async function postTwitterGraphQLMutation(options) {
+  const queryId = options.queryId || findGraphQLQueryId(options.operationName, options.fallbackQueryId);
+  const url = '/i/api/graphql/' + encodeURIComponent(queryId) + '/' + encodeURIComponent(options.operationName);
+  let resp;
+  try {
+    resp = await fetch(url, {
+      method: 'POST',
+      headers: options.headers,
+      credentials: 'include',
+      body: JSON.stringify(options.body)
+    });
+  } catch (e) {
+    return {
+      ok: false,
+      error: {
+        error: 'Network error: ' + ((e && e.message) || String(e)),
+        hint: options.networkErrorHint || 'Check network/proxy and retry'
+      }
+    };
+  }
+  if (!resp.ok) {
+    let detail = '';
+    try { detail = await resp.text(); } catch {}
+    const hint = resp.status === 429
+      ? 'Rate limited by x.com; wait a moment and retry'
+      : (options.errorHint || 'Request failed (HTTP ' + resp.status + '); retry');
+    const error = {error: 'HTTP ' + resp.status, hint: hint};
+    if (detail) error.detail = String(detail).slice(0, 500);
+    return {ok: false, status: resp.status, error: error};
+  }
+  let text = '';
+  try {
+    text = await resp.text();
+  } catch (e) {
+    return {
+      ok: false,
+      error: {error: 'Failed to read response body', hint: options.readErrorHint || 'Retry'}
+    };
+  }
+  const trimmed = typeof text === 'string' ? text.trim() : '';
+  if (!trimmed) {
+    return {
+      ok: false,
+      error: {error: 'Empty response body', hint: options.readErrorHint || 'Retry'}
+    };
+  }
+  if (trimmed.charAt(0) === '<') {
+    return {
+      ok: false,
+      error: {
+        error: 'Unexpected HTML response (possible challenge page)',
+        hint: options.challengeHint || 'Open https://x.com in the browser tab, complete any verification, then retry'
+      }
+    };
+  }
+  try {
+    return {ok: true, status: resp.status, data: JSON.parse(trimmed)};
+  } catch (e) {
+    return {
+      ok: false,
+      error: {error: 'Invalid JSON response', hint: options.invalidJsonHint || 'Check the x.com timeline before retrying'}
+    };
+  }
+}
