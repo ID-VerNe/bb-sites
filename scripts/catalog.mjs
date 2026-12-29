@@ -70,7 +70,7 @@ const CATEGORIES = [
     id: "finance",
     en: "### 💰 Finance",
     zh: "### 💰 财经股票",
-    platforms: ["eastmoney", "xueqiu", "yahoo-finance"],
+    platforms: ["eastmoney", "xueqiu", "yahoo-finance", "investing"],
   },
   {
     id: "products",
@@ -230,6 +230,12 @@ const PLATFORM_INFO = {
     zhName: "Instagram",
     enDesc: "Profile, posts, comments, likes, follows, DMs, search, notifications",
     zhDesc: "用户资料、帖子、评论、点赞、关注、私信、搜索、通知",
+  },
+  investing: {
+    enName: "Investing.com",
+    zhName: "英为财情",
+    enDesc: "Investing.com (英为财情) charts, history, earnings calendar, movers & instrument search",
+    zhDesc: "英为财情：行情图表、历史行情、财报日历、涨跌幅榜与标的搜索",
   },
   jike: {
     enName: "Jike",

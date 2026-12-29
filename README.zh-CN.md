@@ -7,7 +7,7 @@
 [English](README.md) · [中文](README.zh-CN.md)
 
 <!-- BEGIN:CATALOG_SUMMARY -->
-> **144 个适配器**，覆盖 **50 个平台** — 持续增长中。
+> **151 个适配器**，覆盖 **51 个平台** — 持续增长中。
 <!-- END:CATALOG_SUMMARY -->
 
 ## 快速开始
@@ -96,6 +96,7 @@ bb-browser site reddit/thread <url>        # 带参数运行
 | 东方财富 | `eastmoney/news`, `eastmoney/stock` | 股票实时行情、财经新闻 |
 | 雪球 | `xueqiu/feed`, `xueqiu/hot`, `xueqiu/hot-stock`, `xueqiu/search`, `xueqiu/stock`, `xueqiu/watchlist` | 雪球股票行情、搜索、自选股、热门股与动态 |
 | Yahoo Finance | `yahoo-finance/quote` | 美股行情（AAPL, TSLA 等） |
+| 英为财情 | `investing/chart`, `investing/earnings`, `investing/gainers`, `investing/history`, `investing/losers`, `investing/revenue`, `investing/search` | 英为财情：行情图表、历史行情、财报日历、涨跌幅榜与标的搜索 |
 
 ### 📱 数码科技
 
@@ -257,6 +258,6 @@ bb-browser site github/pr-create ID-VerNe/bb-sites --title "feat(mysite): 添加
     ├── douban/
     ├── xiaohongshu/
     ├── google/
-    ├── ...          # 50 个平台目录
+    ├── ...          # 51 个平台目录
     └── qidian/
 ```

@@ -144,10 +144,10 @@ async function() { return helperFn(); }`,
   );
 });
 
-test("all 34 */search adapters declare canonical query and count arguments", async () => {
+test("all 35 */search adapters declare canonical query and count arguments", async () => {
   const adapters = await discoverAdapters();
   const searchAdapters = adapters.filter((a) => a.command === "search");
-  assert.equal(searchAdapters.length, 34);
+  assert.equal(searchAdapters.length, 35);
 
   for (const adapter of searchAdapters) {
     const source = await readFile(adapter.filePath, "utf8");
