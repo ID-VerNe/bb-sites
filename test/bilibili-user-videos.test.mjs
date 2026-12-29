@@ -138,3 +138,64 @@ test("bilibili/user-videos.sh clicks sort button and polls boundedly for click a
   assert.ok(stowEvals[1][1].includes("最多收藏"));
   assert.equal(stowTimeout.json.order, "stow");
 });
+
+async function runUserVideosExpectFailure(args) {
+  const dir = await mkdtemp(join(tmpdir(), "bb-bili-sec-"));
+  const logFile = join(dir, "calls.log");
+  const mockBin = join(dir, "bb-browser");
+  const mockScript = `#!/usr/bin/env node
+const fs = require("fs");
+fs.appendFileSync(${JSON.stringify(logFile)}, JSON.stringify(process.argv.slice(2)) + "\\n");
+process.exit(0);
+`;
+  await writeFile(mockBin, mockScript, "utf8");
+  await chmod(mockBin, 0o755);
+
+  try {
+    let failed = false;
+    let stderr = "";
+    try {
+      await execFileAsync("bash", [SCRIPT_PATH, ...args], {
+        env: {
+          ...process.env,
+          PATH: `${dir}:${process.env.PATH}`,
+          BB_POLL_INTERVAL: "0.01",
+        },
+      });
+    } catch (err) {
+      failed = true;
+      stderr = String(err.stderr || "");
+      assert.notEqual(err.code, 0);
+    }
+    assert.equal(failed, true, `expected non-zero exit for args: ${JSON.stringify(args)}`);
+    let logContent = "";
+    try {
+      logContent = await readFile(logFile, "utf8");
+    } catch {}
+    assert.equal(logContent.trim(), "", `must not invoke bb-browser for args: ${JSON.stringify(args)}`);
+    assert.ok(stderr.trim().length > 0, `expected error message on stderr for args: ${JSON.stringify(args)}`);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+test("bilibili/user-videos.sh rejects non-numeric mid, invalid count, and missing option values before calling bb-browser", async () => {
+  for (const badMid of [
+    "../canary?injected=1#",
+    "1532165/../../x",
+    "1532165&a=1",
+    "-1532165",
+    " 1532165",
+    "1532165 ",
+    "abc",
+  ]) {
+    await runUserVideosExpectFailure([badMid]);
+  }
+
+  for (const badCount of ["0", "-1", "abc", "05", "5&a=1"]) {
+    await runUserVideosExpectFailure(["1532165", "--count", badCount]);
+  }
+
+  await runUserVideosExpectFailure(["1532165", "--order"]);
+  await runUserVideosExpectFailure(["1532165", "--count"]);
+});

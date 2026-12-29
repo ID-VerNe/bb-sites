@@ -19,8 +19,18 @@ COUNT=5
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --order) ORDER="$2"; shift 2 ;;
-    --count) COUNT="$2"; shift 2 ;;
+    --order)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "错误: --order 缺少参数值" >&2
+        exit 1
+      fi
+      ORDER="$2"; shift 2 ;;
+    --count)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "错误: --count 缺少参数值" >&2
+        exit 1
+      fi
+      COUNT="$2"; shift 2 ;;
     --help|-h)
       echo "用法: bb-user-videos <mid> [--order stow|click|pubdate] [--count N]"
       echo ""
@@ -37,6 +47,16 @@ done
 if [[ -z "$MID" ]]; then
   echo "错误: 缺少 mid 参数" >&2
   echo "用法: bb-user-videos <mid> [--order stow|click|pubdate] [--count N]" >&2
+  exit 1
+fi
+
+if [[ ! "$MID" =~ ^[0-9]+$ ]]; then
+  echo "错误: 无效的 mid '$MID'，必须为纯数字" >&2
+  exit 1
+fi
+
+if [[ ! "$COUNT" =~ ^[1-9][0-9]*$ ]]; then
+  echo "错误: 无效的 count '$COUNT'，必须为正整数" >&2
   exit 1
 fi
 
