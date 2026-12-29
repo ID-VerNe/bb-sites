@@ -1248,3 +1248,236 @@ test("twitter/thread deduplicates across pages, keeps 9-flag features, and resol
     ]
   });
 });
+
+test("twitter/chat removes fixed 300ms polling and 500ms sleep and settles via MutationObserver", async () => {
+  const chatSrc = await readTwitterFile("chat.js");
+  assert.doesNotMatch(chatSrc, /setTimeout\s*\(\s*r\s*,\s*300\s*\)/, "chat.js must not poll every 300ms");
+  assert.doesNotMatch(chatSrc, /setTimeout\s*\(\s*r\s*,\s*500\s*\)/, "chat.js must not unconditionally sleep 500ms");
+
+  let activeObservers = 0;
+  const observers = new Set();
+  class MockMutationObserver {
+    constructor(cb) {
+      this._cb = cb;
+      this._connected = false;
+    }
+    observe() {
+      if (!this._connected) {
+        this._connected = true;
+        activeObservers++;
+        observers.add(this);
+      }
+    }
+    disconnect() {
+      if (this._connected) {
+        this._connected = false;
+        activeObservers--;
+        observers.delete(this);
+      }
+    }
+  }
+  const triggerMutation = () => {
+    for (const obs of Array.from(observers)) {
+      obs._cb([{ type: "childList" }], obs);
+    }
+  };
+
+  // 1. Warm chat: dm-message-list and message-text already rendered -> settles < 150ms
+  const warmMsgEl = {
+    dataset: { testid: "message-text-warm1" },
+    innerText: "Already decrypted",
+    closest: () => null,
+    parentElement: null
+  };
+  const warmMsgList = {
+    querySelector: (sel) => (sel === 'a[href^="/"]' ? { getAttribute: () => "/bob" } : null),
+    querySelectorAll: (sel) => (sel === '[data-testid^="message-text-"]' ? [warmMsgEl] : []),
+    firstElementChild: null
+  };
+
+  const helperSrc = await readTwitterFile("_helper.js");
+  const { body: chatBody } = parseMetaAndBody(chatSrc, "twitter/chat.js");
+
+  const warmCtx = vm.createContext({
+    document: {
+      cookie: "ct0=test_ct0_token",
+      body: {},
+      querySelector: (sel) => {
+        if (sel === '[data-testid="dm-message-list"]') return warmMsgList;
+        if (sel === '[data-testid="dm-conversation-header"]') return { textContent: "Bob", querySelector: () => null };
+        return null;
+      },
+      querySelectorAll: (sel) => (sel === '[data-testid^="message-text-"]' ? [warmMsgEl] : [])
+    },
+    window: { location: { pathname: "/i/chat/111-222" } },
+    MutationObserver: MockMutationObserver,
+    setTimeout,
+    clearTimeout,
+    URL,
+    URLSearchParams,
+    console
+  });
+  vm.runInContext(helperSrc, warmCtx, { filename: "twitter/_helper.js" });
+  const warmChat = vm.runInContext("(" + chatBody + ")", warmCtx, { filename: "twitter/chat.js" });
+
+  const tWarm = Date.now();
+  const warmRes = plain(await warmChat({ conversation_id: "111-222" }));
+  const warmElapsed = Date.now() - tWarm;
+  assert.equal(warmRes.count, 1);
+  assert.equal(warmRes.messages[0].text, "Already decrypted");
+  assert.equal(activeObservers, 0, "Warm chat must disconnect all MutationObservers");
+  assert.ok(warmElapsed < 150, `Expected warm twitter/chat < 150ms, got ${warmElapsed}ms`);
+
+  // 2. Decrypting chat: container arrives at 20ms, message text mutates at 40ms -> captures decrypted text and disconnects
+  let msgListReady = false;
+  const decryptMsgEl = {
+    dataset: { testid: "message-text-dec1" },
+    innerText: "",
+    closest: () => null,
+    parentElement: null
+  };
+  const decryptMsgList = {
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel === '[data-testid^="message-text-"]' && decryptMsgEl.innerText ? [decryptMsgEl] : []),
+    firstElementChild: null
+  };
+  const decCtx = vm.createContext({
+    document: {
+      cookie: "ct0=test_ct0_token",
+      body: {},
+      querySelector: (sel) => {
+        if (sel === '[data-testid="dm-message-list"]') return msgListReady ? decryptMsgList : null;
+        if (sel === '[data-testid="dm-conversation-header"]') return { textContent: "Carol", querySelector: () => null };
+        return null;
+      },
+      querySelectorAll: (sel) => (sel === '[data-testid^="message-text-"]' && decryptMsgEl.innerText ? [decryptMsgEl] : [])
+    },
+    window: { location: { pathname: "/i/chat/333-444" } },
+    MutationObserver: MockMutationObserver,
+    setTimeout,
+    clearTimeout,
+    URL,
+    URLSearchParams,
+    console
+  });
+  vm.runInContext(helperSrc, decCtx, { filename: "twitter/_helper.js" });
+  const decChat = vm.runInContext("(" + chatBody + ")", decCtx, { filename: "twitter/chat.js" });
+
+  setTimeout(() => {
+    msgListReady = true;
+    triggerMutation();
+  }, 20);
+  setTimeout(() => {
+    decryptMsgEl.innerText = "Decrypted secret";
+    triggerMutation();
+  }, 40);
+
+  const tDec = Date.now();
+  const decRes = plain(await decChat({ conversation_id: "333-444" }));
+  const decElapsed = Date.now() - tDec;
+  assert.equal(decRes.count, 1);
+  assert.equal(decRes.messages[0].text, "Decrypted secret");
+  assert.equal(activeObservers, 0, "Decrypting chat must disconnect all MutationObservers");
+  assert.ok(decElapsed < 400, `Expected decrypting twitter/chat < 400ms, got ${decElapsed}ms`);
+});
+
+test("twitter/search caches Relay query IDs in window.__bbTwitterQueryCache, invalidates stale IDs on 404, and handles discovery failure", async () => {
+  const makeSearchPayload = (id, text) => ({
+    data: {
+      search_by_raw_query: {
+        search_timeline: {
+          timeline: {
+            instructions: [
+              {
+                entries: [
+                  {
+                    content: {
+                      itemContent: {
+                        tweet_results: {
+                          result: {
+                            rest_id: id,
+                            core: { user_results: { result: { core: { screen_name: "dev", name: "Dev" } } } },
+                            details: { full_text: text, created_at_ms: 1797390890000 },
+                            counts: { favorite_count: 1, retweet_count: 0 }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  });
+
+  // 1. 5 sequential post-rotation searches: bundle fetches drop from 5*3 to 1*3 and 404s drop from 5 to 1
+  const BUNDLE_URLS = [
+    "https://abs.twimg.com/responsive-web/client-web/chunk1.js",
+    "https://abs.twimg.com/responsive-web/client-web/chunk2.js",
+    "https://abs.twimg.com/responsive-web/client-web/chunk3.js"
+  ];
+  let activeQueryId = "NewRotatedId1234567890";
+  let bundleFetches = 0;
+  let gql404Count = 0;
+  let gql200Count = 0;
+
+  const { adapter, context } = await loadTwitterAdapter("search", {
+    performance: {
+      getEntriesByType: () => BUNDLE_URLS.map((name) => ({ name }))
+    },
+    fetch: async (url) => {
+      if (url.startsWith("https://abs.twimg.com/")) {
+        bundleFetches++;
+        if (url.endsWith("chunk3.js")) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () => "params:{id:`" + activeQueryId + "`,metadata:{},name:`SearchByRawQuery`}"
+          };
+        }
+        return { ok: true, status: 200, text: async () => "/* unrelated chunk */" };
+      }
+      if (url.includes("/" + activeQueryId + "/SearchByRawQuery")) {
+        gql200Count++;
+        return jsonResponse(makeSearchPayload("t-" + gql200Count, "ok-" + gql200Count));
+      }
+      gql404Count++;
+      return jsonResponse({}, false, 404);
+    }
+  });
+
+  for (let i = 0; i < 5; i++) {
+    const res = plain(await adapter({ query: "q" + i, count: "5" }));
+    assert.equal(res.count, 1);
+  }
+  assert.equal(bundleFetches, 3, "5 sequential post-rotation searches must fetch bundles only once (1 * N)");
+  assert.equal(gql404Count, 1, "5 sequential post-rotation searches must hit 404 only once");
+  assert.equal(gql200Count, 5);
+  assert.equal(context.window.__bbTwitterQueryCache.queryIds.SearchByRawQuery, "NewRotatedId1234567890");
+
+  // 2. Mid-session rotation: cached ID returns 404 -> invalidates stale entry, rediscovers once, succeeds on retry
+  activeQueryId = "SecondRotatedId9876543";
+  const resRotated = plain(await adapter({ query: "rotated", count: "5" }));
+  assert.equal(resRotated.count, 1);
+  assert.equal(bundleFetches, 6, "Stale cache invalidation must rescan bundles once");
+  assert.equal(gql404Count, 2, "Stale cache invalidation must hit 404 once before retrying");
+  assert.equal(context.window.__bbTwitterQueryCache.queryIds.SearchByRawQuery, "SecondRotatedId9876543");
+
+  // Subsequent search reuses the newly cached ID with 0 extra bundle fetches or 404s
+  const resCachedAgain = plain(await adapter({ query: "after-rotate", count: "5" }));
+  assert.equal(resCachedAgain.count, 1);
+  assert.equal(bundleFetches, 6);
+  assert.equal(gql404Count, 2);
+
+  // 3. Discovery failure when performance.getEntriesByType is unavailable returns exact 404 error
+  const { adapter: failAdapter } = await loadTwitterAdapter("search", {
+    performance: {},
+    fetch: async () => jsonResponse({}, false, 404)
+  });
+  const failRes = plain(await failAdapter({ query: "missing" }));
+  assert.equal(failRes.error, "HTTP 404: x.com 的搜索查询已失效（SearchByRawQuery queryId 过期）");
+  assert.match(failRes.hint, /请升级 bb-sites/);
+});

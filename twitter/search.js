@@ -47,7 +47,8 @@ async function(args) {
     __relay_internal__pv__timelineuserbioautotranslationrelayprovider: true
   };
 
-  const count = Math.min(parseInt(args.count) || 20, 50);
+  const parsedCount = parseInt(args.count, 10);
+  const count = Math.min(Math.max(Number.isFinite(parsedCount) ? parsedCount : 20, 1), 50);
   const product = (args.type === 'top') ? 'Top' : 'Latest';
 
   // created_at_ms → 与旧响应一致的 "Wed Dec 16 03:14:50 +0000 2026" 形式
@@ -63,35 +64,11 @@ async function(args) {
       ' +0000 ' + d.getUTCFullYear();
   }
 
-  // 从页面已加载的 chunk 里找当前 queryId（新客户端把持久化查询 id 写在
-  // params:{id:`...`,metadata:{},name:`<Operation>`} 里）。只在内置 id 失效时调用。
-  async function findSearchQueryId() {
-    const urls = Array.from(new Set(
-      performance.getEntriesByType('resource')
-        .map(e => e.name)
-        .filter(u => /abs\.twimg\.com\/.*\.js(\?|$)/.test(u))
-    ));
-    const pattern = new RegExp('params:\\{id:`([A-Za-z0-9_-]{10,})`,metadata:\\{[^}]*\\},name:`' + OPERATION + '`');
-    for (let i = 0; i < urls.length; i += 8) {
-      const batch = urls.slice(i, i + 8);
-      const found = await Promise.all(batch.map(async (u) => {
-        try {
-          const r = await fetch(u, {credentials: 'omit'});
-          if (!r.ok) return null;
-          const m = (await r.text()).match(pattern);
-          return m ? m[1] : null;
-        } catch { return null; }
-      }));
-      const hit = found.find(Boolean);
-      if (hit) return hit;
-    }
-    return null;
-  }
-
-  async function requestPage(queryId, cursor) {
+  async function requestPage(queryId, cursor, pageSize) {
+    const requestedCount = Math.max(1, Math.min(PAGE_SIZE, pageSize || PAGE_SIZE));
     const variables = {
       rawQuery: args.query, product, querySource: 'typed_query',
-      count: PAGE_SIZE, cursor: cursor || null, withMediaGridTweet: false
+      count: requestedCount, cursor: cursor || null, withMediaGridTweet: false
     };
     Object.assign(variables, featureFlags);
     const url = API_BASE + queryId + '/' + OPERATION + '?variables=' + encodeURIComponent(JSON.stringify(variables));
@@ -119,6 +96,7 @@ async function(args) {
         if (content.__typename === 'TimelineTimelineCursor' && content.cursor_type === 'Bottom') {
           cursor = content.value || null;
         }
+        if (tweets.length >= count) continue;
         const r = content.itemContent?.tweet_results?.result;
         if (!r) continue;
         const tw = r.tweet || r;
@@ -164,14 +142,19 @@ async function(args) {
     return {error: 'HTTP ' + page.status, hint: '请求: ' + page.url};
   }
 
-  let queryId = FALLBACK_QUERY_ID;
-  let page = await requestPage(queryId, null);
+  let queryId = getCachedTwitterQueryId(OPERATION) || FALLBACK_QUERY_ID;
+  const firstPageSize = Math.min(PAGE_SIZE, count);
+  let page = await requestPage(queryId, null, firstPageSize);
   if (page.status === 404) {
-    // 内置 id 过期：从页面 chunk 里重新发现一次再重试
-    const discovered = await findSearchQueryId();
+    // 缓存或内置 id 过期：清理旧缓存并从页面 chunk 里重新发现一次再重试
+    invalidateCachedTwitterQueryId(OPERATION);
+    const discovered = await discoverRelayQueryId(OPERATION, {forceRefresh: true});
     if (discovered && discovered !== queryId) {
       queryId = discovered;
-      page = await requestPage(queryId, null);
+      page = await requestPage(queryId, null, firstPageSize);
+      if (page.status === 404) {
+        invalidateCachedTwitterQueryId(OPERATION);
+      }
     }
   }
   if (!page.json) return httpError(page);
@@ -185,7 +168,7 @@ async function(args) {
   let pages = 1;
   while (tweets.length < count && cursor && cursor !== prevCursor && pages < maxPages) {
     prevCursor = cursor;
-    const next = await requestPage(queryId, cursor);
+    const next = await requestPage(queryId, cursor, Math.min(PAGE_SIZE, count - tweets.length));
     if (!next.json) break; // 后续页失败就返回已拿到的部分结果
     pages++;
     const before = tweets.length;

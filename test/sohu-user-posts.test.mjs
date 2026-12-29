@@ -243,3 +243,100 @@ test("sohu/user_posts.js caps unbounded scrolling at MAX_SCROLL_STEPS and return
   assert.equal(res.count, 200);
   assert.equal(getScrollCount(), 199);
 });
+
+test("sohu/user_posts.js eliminates fixed 1500ms sleeps and settles 20 scroll appends under 3s with observer cleanup", async () => {
+  const source = await readFile(new URL("../sohu/user_posts.js", import.meta.url), "utf8");
+  assert.doesNotMatch(
+    source,
+    /await\s+new\s+Promise\s*\(\s*r\s*=>\s*setTimeout\s*\(\s*r\s*,\s*1500\s*\)\s*\)/,
+    "sohu/user_posts.js must not contain unconditional 1500ms setTimeout sleeps"
+  );
+
+  const body = source.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
+  const cards = [makeCard({ id: "1", title: "Initial Post", dateText: "刚刚" })];
+  const footerEl = { style: { display: "none" }, textContent: "暂无更多内容" };
+  let totalScrolls = 0;
+  const SCROLL_BATCHES = 20;
+
+  let activeObservers = 0;
+  let totalObserversCreated = 0;
+  const observerInstances = new Set();
+
+  class MockMutationObserver {
+    constructor(cb) {
+      this._cb = cb;
+      this._connected = false;
+      totalObserversCreated++;
+    }
+    observe() {
+      if (!this._connected) {
+        this._connected = true;
+        activeObservers++;
+        observerInstances.add(this);
+      }
+    }
+    disconnect() {
+      if (this._connected) {
+        this._connected = false;
+        activeObservers--;
+        observerInstances.delete(this);
+      }
+    }
+  }
+
+  function triggerMutation() {
+    for (const obs of Array.from(observerInstances)) {
+      obs._cb([{ type: "childList" }], obs);
+    }
+  }
+
+  const doc = {
+    body: {},
+    querySelectorAll(sel) {
+      if (sel === ".TPLImageTextFeedItem") return cards;
+      if (sel.includes(".feed-footer")) return [footerEl];
+      return [];
+    },
+  };
+
+  const win = {
+    scrollBy() {
+      totalScrolls++;
+      const batchIndex = totalScrolls;
+      setTimeout(() => {
+        if (batchIndex <= SCROLL_BATCHES) {
+          cards.push(makeCard({ id: String(batchIndex + 1), title: `Post ${batchIndex + 1}`, dateText: "刚刚" }));
+          if (batchIndex === SCROLL_BATCHES) {
+            footerEl.style.display = "block";
+          }
+          triggerMutation();
+        }
+      }, 10);
+    },
+  };
+
+  const context = vm.createContext({
+    document: doc,
+    window: win,
+    location: { search: "?xpt=bench-xpt" },
+    MutationObserver: MockMutationObserver,
+    URLSearchParams,
+    Date,
+    Set,
+    console,
+    setTimeout,
+    clearTimeout,
+  });
+
+  const adapter = vm.runInContext("(" + body + ")", context, { filename: "sohu/user_posts.js" });
+  const t0 = Date.now();
+  const res = plain(await adapter({ xpt: "bench-xpt", days: "90" }));
+  const elapsed = Date.now() - t0;
+
+  assert.equal(res.reached_end, true);
+  assert.equal(res.count, SCROLL_BATCHES + 1);
+  assert.equal(totalScrolls, SCROLL_BATCHES);
+  assert.ok(totalObserversCreated >= SCROLL_BATCHES, "Expected MutationObserver to be used for scroll waits");
+  assert.equal(activeObservers, 0, "All MutationObservers must be disconnected in finally");
+  assert.ok(elapsed < 3000, `Expected 20 scroll appends to settle under 3000ms (was 31500ms), got ${elapsed}ms`);
+});

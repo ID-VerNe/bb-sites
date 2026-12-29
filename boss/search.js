@@ -21,9 +21,10 @@ async function(args) {
   const city = args.city || '101010100';
   const page = parseInt(args.page) || 1;
   const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
-  const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
+  const limit = Number.isFinite(rawCount) ? Math.max(1, rawCount) : null;
+  const pageSize = limit !== null ? String(Math.min(limit, 15)) : '15';
   const params = new URLSearchParams({
-    scene: '1', query: args.query, city, page: String(page), pageSize: '15',
+    scene: '1', query: args.query, city, page: String(page), pageSize,
     experience: args.experience || '', degree: args.degree || '',
     payType: '', partTime: '', industry: '', scale: '', stage: '',
     position: '', jobType: '', salary: '', multiBusinessDistrict: '', multiSubway: ''
@@ -94,7 +95,8 @@ async function(args) {
   if (resp.ok && (code === 0 || code === '0')) {
     const zpData = d.zpData || {};
     const rawJobs = Array.isArray(zpData.jobList) ? zpData.jobList : [];
-    const mappedJobs = rawJobs.map(j => ({
+    const slicedJobs = limit !== null ? rawJobs.slice(0, limit) : rawJobs;
+    const jobs = slicedJobs.map(j => ({
       name: j.jobName, salary: j.salaryDesc, company: j.brandName,
       city: j.cityName, area: j.areaDistrict, district: j.businessDistrict,
       experience: j.jobExperience, degree: j.jobDegree,
@@ -104,7 +106,6 @@ async function(args) {
       jobId: j.encryptJobId, securityId: j.securityId,
       url: j.encryptJobId ? `https://www.zhipin.com/job_detail/${j.encryptJobId}.html` : undefined
     }));
-    const jobs = limit !== null ? mappedJobs.slice(0, limit) : mappedJobs;
     const total = typeof zpData.totalCount === 'number' ? zpData.totalCount : jobs.length;
     return {query: args.query, city, page, total, count: jobs.length, jobs};
   }

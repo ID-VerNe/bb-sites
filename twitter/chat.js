@@ -32,18 +32,16 @@ async function(args) {
 
   if (onConvPage) {
     // Wait for message list to render (E2E decryption may take a moment)
-    let msgList = document.querySelector('[data-testid="dm-message-list"]');
-    if (!msgList) {
-      for (let i = 0; i < 20; i++) {
-        await new Promise(r => setTimeout(r, 300));
-        msgList = document.querySelector('[data-testid="dm-message-list"]');
-        if (msgList) break;
-      }
-    }
+    const msgList = await waitForTwitterElement('[data-testid="dm-message-list"]', 6000);
     if (!msgList) return {error: 'Message list not found', hint: 'Page may still be loading. Try again.'};
 
-    // Wait a bit more for E2E decryption
-    await new Promise(r => setTimeout(r, 500));
+    // Wait for E2E message mutations to settle (120ms quiet window, capped at 500ms)
+    await waitForTwitterDomSettle(msgList, {
+      selector: '[data-testid^="message-text-"]',
+      quietMs: 120,
+      timeoutMs: 500,
+      characterData: true
+    });
 
     // Extract participant info from header
     const header = document.querySelector('[data-testid="dm-conversation-header"]');

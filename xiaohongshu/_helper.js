@@ -9,7 +9,7 @@ function getRouter() { return getGlobals()?.$router || null; }
 function getStore(name) { return getPinia()?._s?.get(name) || null; }
 function toPlain(value) { try { return JSON.parse(JSON.stringify(value)); } catch { return value ?? null; } }
 
-async function waitFor(predicate, timeoutMs = 8000, intervalMs = 250) {
+async function waitFor(predicate, timeoutMs = 8000, intervalMs = 50) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -19,6 +19,100 @@ async function waitFor(predicate, timeoutMs = 8000, intervalMs = 250) {
     await sleep(intervalMs);
   }
   return null;
+}
+
+async function waitForStoreReady(predicate, timeoutMs = 5000, intervalMs = 50) {
+  try {
+    const immediate = await predicate();
+    if (immediate) return immediate;
+  } catch {}
+  if (timeoutMs <= 0) return null;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    await sleep(Math.min(intervalMs, remaining));
+    try {
+      const result = await predicate();
+      if (result) return result;
+    } catch {}
+  }
+  return null;
+}
+
+function createResponseCapture(urlPattern, validator) {
+  const origOpen = XMLHttpRequest.prototype.open;
+  const origSend = XMLHttpRequest.prototype.send;
+  const origFetch = globalThis.fetch;
+  let captured = null;
+  let restored = false;
+  let resolvePromise;
+  const promise = new Promise((resolve) => {
+    resolvePromise = resolve;
+  });
+
+  function matchesUrl(url) {
+    if (!url) return false;
+    const str = String(url);
+    if (typeof urlPattern === "string") return str.includes(urlPattern);
+    if (urlPattern instanceof RegExp) return urlPattern.test(str);
+    if (typeof urlPattern === "function") return Boolean(urlPattern(str));
+    return false;
+  }
+
+  function tryAccept(parsed) {
+    if (captured) return;
+    if (validator && !validator(parsed)) return;
+    captured = parsed;
+    resolvePromise(parsed);
+  }
+
+  XMLHttpRequest.prototype.open = function(method, url) {
+    this.__bbUrl = url;
+    return origOpen.apply(this, arguments);
+  };
+
+  XMLHttpRequest.prototype.send = function(body) {
+    if (matchesUrl(this.__bbUrl)) {
+      const request = this;
+      const orig = request.onreadystatechange;
+      request.onreadystatechange = function() {
+        if (request.readyState === 4 && !captured) {
+          try {
+            tryAccept(JSON.parse(request.responseText));
+          } catch {}
+        }
+        if (orig) return orig.apply(this, arguments);
+      };
+    }
+    return origSend.apply(this, arguments);
+  };
+
+  globalThis.fetch = async function(resource, init) {
+    const response = await origFetch.apply(this, arguments);
+    try {
+      const url = typeof resource === "string" ? resource : resource?.url;
+      if (!captured && matchesUrl(url)) {
+        const parsed = await response.clone().json();
+        tryAccept(parsed);
+      }
+    } catch {}
+    return response;
+  };
+
+  function restore() {
+    if (restored) return;
+    restored = true;
+    XMLHttpRequest.prototype.open = origOpen;
+    XMLHttpRequest.prototype.send = origSend;
+    globalThis.fetch = origFetch;
+  }
+
+  return {
+    promise,
+    getValue: () => captured,
+    restore
+  };
 }
 
 function withTimeout(promise, timeoutMs, message) {
@@ -321,6 +415,8 @@ const helper = {
   getStore,
   toPlain,
   waitFor,
+  waitForStoreReady,
+  createResponseCapture,
   withTimeout,
   normalizeUser,
   mapNoteCardItem,

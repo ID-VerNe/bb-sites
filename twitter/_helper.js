@@ -109,6 +109,193 @@ function invalidateGraphQLQueryId(operationName) {
   } catch {}
 }
 
+function getCachedTwitterQueryId(operationName) {
+  try {
+    const cache = _twitterGetQueryCache();
+    return (cache && cache.queryIds[operationName]) || null;
+  } catch {
+    return null;
+  }
+}
+
+function setCachedTwitterQueryId(operationName, queryId) {
+  try {
+    const cache = _twitterGetQueryCache();
+    if (cache && operationName && queryId) {
+      cache.queryIds[operationName] = queryId;
+    }
+  } catch {}
+}
+
+function invalidateCachedTwitterQueryId(operationName) {
+  try {
+    const cache = _twitterGetQueryCache();
+    if (!cache) return;
+    if (operationName) {
+      delete cache.queryIds[operationName];
+    } else {
+      cache.queryIds = Object.create(null);
+    }
+  } catch {}
+}
+
+async function discoverRelayQueryId(operationName, options) {
+  const opts = options || {};
+  if (!opts.forceRefresh) {
+    const cached = getCachedTwitterQueryId(operationName);
+    if (cached) return cached;
+  }
+  try {
+    if (typeof performance === 'undefined' || !performance || typeof performance.getEntriesByType !== 'function') {
+      return null;
+    }
+    const urls = Array.from(new Set(
+      performance.getEntriesByType('resource')
+        .map(e => e && e.name)
+        .filter(u => typeof u === 'string' && /abs\.twimg\.com\/.*\.js(\?|$)/.test(u))
+    ));
+    const escapedOp = String(operationName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp('params:\\{id:`([A-Za-z0-9_-]{10,})`,metadata:\\{[^}]*\\},name:`' + escapedOp + '`');
+    for (let i = 0; i < urls.length; i += 8) {
+      const batch = urls.slice(i, i + 8);
+      const found = await Promise.all(batch.map(async (u) => {
+        try {
+          const r = await fetch(u, {credentials: 'omit'});
+          if (!r.ok) return null;
+          const m = (await r.text()).match(pattern);
+          return m ? m[1] : null;
+        } catch { return null; }
+      }));
+      const hit = found.find(Boolean);
+      if (hit) {
+        setCachedTwitterQueryId(operationName, hit);
+        return hit;
+      }
+    }
+  } catch {}
+  return null;
+}
+
+async function waitForTwitterElement(selector, timeoutMs, root) {
+  const maxWait = timeoutMs === undefined ? 6000 : timeoutMs;
+  const existing = document.querySelector(selector);
+  if (existing) return existing;
+  let observer = null;
+  let maxTimer = null;
+  let pollTimer = null;
+  const clearT = (id) => {
+    if (id != null && typeof clearTimeout === 'function') clearTimeout(id);
+  };
+  try {
+    return await new Promise((resolve) => {
+      let done = false;
+      const finish = (el) => {
+        if (done) return;
+        done = true;
+        resolve(el || null);
+      };
+      const check = () => {
+        if (done) return false;
+        const found = document.querySelector(selector);
+        if (found) {
+          finish(found);
+          return true;
+        }
+        return false;
+      };
+      maxTimer = setTimeout(() => finish(document.querySelector(selector)), maxWait);
+      const target = root || document.body || document.documentElement || null;
+      if (typeof MutationObserver === 'function' && target) {
+        try {
+          observer = new MutationObserver(() => { check(); });
+          observer.observe(target, { childList: true, subtree: true });
+        } catch {
+          observer = null;
+        }
+      }
+      if (check()) return;
+      if (!observer) {
+        const poll = () => {
+          if (done) return;
+          if (check()) return;
+          pollTimer = setTimeout(poll, 50);
+        };
+        pollTimer = setTimeout(poll, 50);
+      }
+    });
+  } finally {
+    try {
+      if (observer) observer.disconnect();
+    } catch {}
+    clearT(maxTimer);
+    clearT(pollTimer);
+  }
+}
+
+async function waitForTwitterDomSettle(target, options) {
+  const opts = options || {};
+  const quietMs = opts.quietMs === undefined ? 120 : opts.quietMs;
+  const timeoutMs = opts.timeoutMs === undefined ? 500 : opts.timeoutMs;
+  const selector = opts.selector || null;
+  const characterData = opts.characterData !== false;
+  let observer = null;
+  let maxTimer = null;
+  let quietTimer = null;
+  const clearT = (id) => {
+    if (id != null && typeof clearTimeout === 'function') clearTimeout(id);
+  };
+  const hasMatches = () => {
+    if (!selector) return true;
+    try {
+      if (target && typeof target.querySelectorAll === 'function' && target.querySelectorAll(selector).length > 0) {
+        return true;
+      }
+      return document.querySelectorAll(selector).length > 0;
+    } catch {
+      return false;
+    }
+  };
+  try {
+    return await new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve();
+      };
+      const scheduleQuiet = () => {
+        clearT(quietTimer);
+        if (quietMs <= 0) {
+          finish();
+        } else {
+          quietTimer = setTimeout(finish, quietMs);
+        }
+      };
+      maxTimer = setTimeout(finish, timeoutMs);
+      if (typeof MutationObserver === 'function' && target) {
+        try {
+          observer = new MutationObserver(() => {
+            if (done) return;
+            scheduleQuiet();
+          });
+          observer.observe(target, { childList: true, subtree: true, characterData });
+        } catch {
+          observer = null;
+        }
+      }
+      if (hasMatches()) {
+        scheduleQuiet();
+      }
+    });
+  } finally {
+    try {
+      if (observer) observer.disconnect();
+    } catch {}
+    clearT(maxTimer);
+    clearT(quietTimer);
+  }
+}
+
 function getTwitterCt0() {
   return document.cookie.split(';').map(c => c.trim()).find(c => c.startsWith('ct0='))?.split('=')[1];
 }

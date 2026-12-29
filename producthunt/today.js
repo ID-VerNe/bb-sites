@@ -14,7 +14,8 @@
 */
 
 async function(args) {
-  const count = Math.min(parseInt(args.count) || 20, 50);
+  const parsedCount = parseInt(args.count, 10);
+  const count = Math.min(Math.max(Number.isFinite(parsedCount) ? parsedCount : 20, 1), 50);
 
   // Strategy 1: Try frontend GraphQL API (works when browsing producthunt.com)
   try {
@@ -33,8 +34,8 @@ async function(args) {
     };
     if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
 
-    const query = `query HomefeedQuery($date: DateTime, $cursor: String) {
-      homefeed(date: $date, after: $cursor, first: 50) {
+    const query = `query HomefeedQuery($date: DateTime, $cursor: String, $first: Int) {
+      homefeed(date: $date, after: $cursor, first: $first) {
         edges {
           node {
             ... on Post {
@@ -75,7 +76,7 @@ async function(args) {
       credentials: 'include',
       body: JSON.stringify({
         query,
-        variables: { date: dateStr + 'T00:00:00Z', cursor: null }
+        variables: { date: dateStr + 'T00:00:00Z', cursor: null, first: count }
       })
     });
 
@@ -83,12 +84,13 @@ async function(args) {
       const gqlData = await gqlResp.json();
       const edges = gqlData?.data?.homefeed?.edges;
       if (edges && edges.length > 0) {
-        const products = edges
-          .map(e => e.node)
-          .filter(n => n && n.name)
-          .slice(0, count)
-          .map((p, i) => ({
-            rank: i + 1,
+        const products = [];
+        for (const e of edges) {
+          if (products.length >= count) break;
+          const p = e?.node;
+          if (!p || !p.name) continue;
+          products.push({
+            rank: products.length + 1,
             id: p.id,
             name: p.name,
             tagline: p.tagline || '',
@@ -102,7 +104,8 @@ async function(args) {
             topics: (p.topics?.edges || []).map(t => t.node?.name).filter(Boolean),
             makers: (p.makers || []).map(m => m.name || m.username).filter(Boolean),
             featured_at: p.featuredAt || p.createdAt || ''
-          }));
+          });
+        }
         return { source: 'graphql', date: dateStr, count: products.length, products };
       }
     }

@@ -13,8 +13,9 @@
 */
 
 async function(args) {
-  const count = Math.min(parseInt(args.count) || 20, 50);
-  const resp = await fetch('https://www.zhihu.com/api/v3/feed/topstory/hot-lists/total?limit=50', {credentials: 'include'});
+  const parsedCount = parseInt(args.count, 10);
+  const count = Math.min(Math.max(Number.isFinite(parsedCount) ? parsedCount : 20, 1), 50);
+  const resp = await fetch('https://www.zhihu.com/api/v3/feed/topstory/hot-lists/total?limit=' + count, {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
   const d = await resp.json();
   const items = (d.data || []).slice(0, count).map((item, i) => {

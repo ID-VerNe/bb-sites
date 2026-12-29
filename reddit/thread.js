@@ -82,8 +82,9 @@ async function(args) {
   const post = d[0].data.children[0].data;
   const stats = {more: 0, depth_truncated: 0, limit_truncated: 0};
 
+  const comments = [];
+
   function flatten(children, depth) {
-    let result = [];
     for (const child of children) {
       if (child.kind === 'more') {
         stats.more += Array.isArray(child.data?.children) ? child.data.children.length : 1;
@@ -91,23 +92,21 @@ async function(args) {
       }
       if (child.kind !== 't1') continue;
       const c = child.data;
-      // url 与 reddit/context 的 URL 入参配对：可直接喂给 reddit/context
-      result.push({id: c.name, parent_id: c.parent_id, author: c.author, score: c.score, body: c.body, depth,
-        url: c.permalink ? 'https://www.reddit.com' + c.permalink : null});
+      if (comments.length < limit) {
+        // url 与 reddit/context 的 URL 入参配对：可直接喂给 reddit/context
+        comments.push({id: c.name, parent_id: c.parent_id, author: c.author, score: c.score, body: c.body, depth,
+          url: c.permalink ? 'https://www.reddit.com' + c.permalink : null});
+      } else {
+        stats.limit_truncated++;
+      }
       if (c.replies?.data?.children) {
         if (depth >= depthLimit) stats.depth_truncated += c.replies.data.children.length;
-        else
-        result = result.concat(flatten(c.replies.data.children, depth + 1));
+        else flatten(c.replies.data.children, depth + 1);
       }
     }
-    return result;
   }
 
-  let comments = flatten(d[1]?.data?.children || [], 0);
-  if (comments.length > limit) {
-    stats.limit_truncated = comments.length - limit;
-    comments = comments.slice(0, limit);
-  }
+  flatten(d[1]?.data?.children || [], 0);
   const data = {
     post: {id: post.name, title: post.title, author: post.author, subreddit: post.subreddit_name_prefixed,
       score: post.score, num_comments: post.num_comments, selftext: post.selftext, url: post.url, created_utc: post.created_utc},
