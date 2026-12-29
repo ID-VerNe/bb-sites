@@ -111,20 +111,23 @@ async function(args) {
   if (!d[0]?.data?.children?.[0]?.data) return {error: 'Unexpected response', hint: 'Post may be deleted or URL is incorrect'};
   const post = d[0].data.children[0].data;
 
+  const commentsById = new Map();
+
   function flatten(children, depth) {
-    let result = [];
     for (const child of children) {
       if (child.kind !== 't1') continue;
       const c = child.data;
-      result.push({id: c.name, parent_id: c.parent_id, author: c.author, score: c.score, body: c.body, depth});
-      if (c.replies?.data?.children)
-        result = result.concat(flatten(c.replies.data.children, depth + 1));
+      if (c?.name && !commentsById.has(c.name)) {
+        commentsById.set(c.name, {id: c.name, parent_id: c.parent_id, author: c.author, score: c.score, body: c.body, depth});
+      }
+      if (c.replies?.data?.children) {
+        flatten(c.replies.data.children, depth + 1);
+      }
     }
-    return result;
   }
 
-  const comments = flatten(d[1]?.data?.children || [], 0);
-  const target = comments.find(c => c.id === 't1_' + comment_id);
+  flatten(d[1]?.data?.children || [], 0);
+  const target = commentsById.get('t1_' + comment_id);
   if (!target) {
     return {
       error: 'Comment t1_' + comment_id + ' not found',
@@ -132,8 +135,15 @@ async function(args) {
     };
   }
 
-  let chain = [], cur = target;
-  while (cur) { chain.unshift(cur); cur = comments.find(c => c.id === cur.parent_id); }
+  const chain = [];
+  const visited = new Set();
+  let cur = target;
+  while (cur && !visited.has(cur.id)) {
+    visited.add(cur.id);
+    chain.push(cur);
+    cur = commentsById.get(cur.parent_id);
+  }
+  chain.reverse();
 
   return {
     post: {id: post.name, title: post.title, author: post.author, url: 'https://www.reddit.com' + (post.permalink || '')},

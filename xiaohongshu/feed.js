@@ -31,10 +31,12 @@ async function(args) {
     try {
       if (feedStore.fetchFeeds) {
         await helper.withTimeout(feedStore.fetchFeeds(), 6000, "Feed load timed out");
-        await helper.sleep(500);
       }
     } catch {}
-    feeds = helper.toPlain(feedStore.feeds || []);
+    feeds = (await helper.waitForStoreReady(() => {
+      const current = helper.toPlain(feedStore.feeds || []);
+      return Array.isArray(current) && current.length > 0 ? current : null;
+    }, 500, 50)) || helper.toPlain(feedStore.feeds || []);
   }
 
   const notes = (Array.isArray(feeds) ? feeds : [])

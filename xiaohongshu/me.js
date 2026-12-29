@@ -22,43 +22,12 @@ async function(args) {
   }
   if (!userStore.loggedIn) return { error: "Not logged in", hint: "Run: bb-browser open https://www.xiaohongshu.com/explore — then log in manually" };
 
-  const directUser = helper.normalizeUser(userStore.userInfo) || helper.normalizeUser(userStore.userPageData?.basicInfo);
+  const readStoreUser = () =>
+    helper.normalizeUser(userStore.userInfo) || helper.normalizeUser(userStore.userPageData?.basicInfo);
+  const directUser = readStoreUser();
   if (directUser) return directUser;
 
-  let captured = null;
-  const origOpen = XMLHttpRequest.prototype.open;
-  const origSend = XMLHttpRequest.prototype.send;
-  const origFetch = globalThis.fetch;
-
-  XMLHttpRequest.prototype.open = function(method, url) {
-    this.__bbUrl = url;
-    return origOpen.apply(this, arguments);
-  };
-
-  XMLHttpRequest.prototype.send = function(body) {
-    if (String(this.__bbUrl || "").includes("/user/me")) {
-      const request = this;
-      const orig = request.onreadystatechange;
-      request.onreadystatechange = function() {
-        if (request.readyState === 4 && !captured) {
-          try { captured = JSON.parse(request.responseText); } catch {}
-        }
-        if (orig) return orig.apply(this, arguments);
-      };
-    }
-    return origSend.apply(this, arguments);
-  };
-
-  globalThis.fetch = async function(resource, init) {
-    const response = await origFetch.apply(this, arguments);
-    try {
-      const url = typeof resource === "string" ? resource : resource?.url;
-      if (!captured && url && String(url).includes("/user/me")) {
-        captured = await response.clone().json();
-      }
-    } catch {}
-    return response;
-  };
+  const capture = helper.createResponseCapture("/user/me");
 
   try {
     if (userStore.getUserInfo) {
@@ -69,14 +38,27 @@ async function(args) {
         try { await helper.withTimeout(feedStore.fetchFeeds(), 6000, "Feed preload timed out"); } catch {}
       }
     }
-    await helper.sleep(500);
+    if (!readStoreUser() && !capture.getValue()) {
+      let settled = false;
+      capture.promise.then(() => { settled = true; });
+      try {
+        await helper.withTimeout(
+          Promise.race([
+            capture.promise,
+            helper.waitForStoreReady(() => settled || readStoreUser() || capture.getValue(), 500, 50)
+          ]),
+          500,
+          "User info settle timed out"
+        );
+      } catch {}
+      settled = true;
+    }
   } finally {
-    XMLHttpRequest.prototype.open = origOpen;
-    XMLHttpRequest.prototype.send = origSend;
-    globalThis.fetch = origFetch;
+    capture.restore();
   }
 
-  const refreshedUser = helper.normalizeUser(userStore.userInfo) || helper.normalizeUser(userStore.userPageData?.basicInfo);
+  const captured = capture.getValue();
+  const refreshedUser = readStoreUser();
   if (refreshedUser) return refreshedUser;
 
   const networkUser = helper.normalizeUser(captured?.data ?? captured);

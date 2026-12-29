@@ -766,3 +766,150 @@ test("note.js and comments.js reject traversal/injection note_id and resolve DOM
   assert.equal(okRes.xsec_token, "tok_dom_1");
   assert.deepEqual(domCtx.selectorCalls, ["a[href]"]);
 });
+
+test("xiaohongshu/_helper.js defaults waitFor intervalMs to 50ms and adapters remove blind sleeps", async () => {
+  const helperSrc = await readXhsFile("_helper.js");
+  const searchSrc = await readXhsFile("search.js");
+  const feedSrc = await readXhsFile("feed.js");
+  const meSrc = await readXhsFile("me.js");
+
+  assert.match(helperSrc, /async function waitFor\(predicate,\s*timeoutMs = 8000,\s*intervalMs = 50\)/);
+  assert.match(helperSrc, /async function waitForStoreReady\(/);
+  assert.match(helperSrc, /function createResponseCapture\(/);
+
+  assert.doesNotMatch(searchSrc, /helper\.sleep\s*\(/, "search.js must contain zero helper.sleep calls");
+  assert.match(searchSrc, /helper\.navigate\s*\(/, "search.js must use helper.navigate");
+  assert.doesNotMatch(feedSrc, /helper\.sleep\s*\(\s*500\s*\)/, "feed.js must not unconditionally sleep 500ms");
+  assert.doesNotMatch(meSrc, /helper\.sleep\s*\(\s*500\s*\)/, "me.js must not unconditionally sleep 500ms");
+});
+
+test("warm xiaohongshu search, feed, and me runs complete in under 50ms without blind sleeps and restore interceptors", async () => {
+  // 1. Warm search.js with real timers and async XHR response after 10ms
+  const rawItem = {
+    id: "69aa7160000000001b016399",
+    xsecToken: "tok_fast_1",
+    noteCard: {
+      displayTitle: "Fast Search Note",
+      type: "normal",
+      user: { nickname: "FastUser", userId: "u_fast" },
+      interactInfo: { likedCount: "12" },
+      lastUpdateTime: 1700000001
+    }
+  };
+
+  let searchSandbox;
+  const searchStore = {
+    filters: [{ id: "sort_type", filterTags: [{ id: "general", name: "综合" }] }],
+    searchContext: { pageSize: 20 },
+    feeds: [],
+    hasMore: false,
+    mutateSearchValue() {},
+    resetSearchNoteStore() {},
+    searchNotes() {
+      const xhr = new searchSandbox.XMLHttpRequest();
+      xhr.open("POST", "https://edith.xiaohongshu.com/api/sns/web/v1/search/notes");
+      xhr.send("{}");
+      setTimeout(() => {
+        xhr.readyState = 4;
+        xhr.responseText = JSON.stringify({ success: true, data: { items: [rawItem], has_more: false } });
+        if (xhr.onreadystatechange) xhr.onreadystatechange();
+      }, 10);
+    }
+  };
+  const searchCtx = createMockContext({
+    stores: new Map([
+      ["user", { loggedIn: true }],
+      ["search", searchStore]
+    ])
+  });
+  searchSandbox = searchCtx.sandbox;
+  searchSandbox.setTimeout = setTimeout;
+  searchSandbox.clearTimeout = clearTimeout;
+  const origXhrOpen = searchSandbox.XMLHttpRequest.prototype.open;
+  const origXhrSend = searchSandbox.XMLHttpRequest.prototype.send;
+  const origFetch = searchSandbox.fetch;
+
+  const tSearch = Date.now();
+  const searchRes = plain(await runAdapter("search", { query: "fast" }, searchCtx.context));
+  const searchElapsed = Date.now() - tSearch;
+  assert.equal(searchRes.count, 1);
+  assert.ok(searchElapsed < 50, `Expected warm search < 50ms, got ${searchElapsed}ms`);
+  assert.equal(searchSandbox.XMLHttpRequest.prototype.open, origXhrOpen, "XHR.open must be restored");
+  assert.equal(searchSandbox.XMLHttpRequest.prototype.send, origXhrSend, "XHR.send must be restored");
+  assert.equal(searchSandbox.fetch, origFetch, "fetch must be restored");
+
+  // 2. Warm feed.js with real timers: fetchFeeds populates store synchronously before resolving -> 0 sleeps
+  const feedStore = {
+    feeds: [],
+    query: { cursorScore: "c1" },
+    async fetchFeeds() {
+      this.feeds = [rawItem];
+    }
+  };
+  const feedCtx = createMockContext({
+    stores: new Map([
+      ["user", { loggedIn: true }],
+      ["feed", feedStore]
+    ])
+  });
+  feedCtx.sandbox.setTimeout = setTimeout;
+  feedCtx.sandbox.clearTimeout = clearTimeout;
+
+  const tFeed = Date.now();
+  const feedRes = plain(await runAdapter("feed", {}, feedCtx.context));
+  const feedElapsed = Date.now() - tFeed;
+  assert.equal(feedRes.count, 1);
+  assert.ok(feedElapsed < 50, `Expected warm feed < 50ms, got ${feedElapsed}ms`);
+
+  // 3. Warm me.js with real timers: getUserInfo populates userInfo -> 0 sleeps
+  const userStore = {
+    loggedIn: true,
+    userInfo: null,
+    async getUserInfo() {
+      this.userInfo = { nickname: "FastMe", redId: "red_fast", userId: "u_me" };
+    }
+  };
+  const meCtx = createMockContext({
+    stores: new Map([["user", userStore]])
+  });
+  meCtx.sandbox.setTimeout = setTimeout;
+  meCtx.sandbox.clearTimeout = clearTimeout;
+
+  const tMe = Date.now();
+  const meRes = plain(await runAdapter("me", {}, meCtx.context));
+  const meElapsed = Date.now() - tMe;
+  assert.equal(meRes.nickname, "FastMe");
+  assert.ok(meElapsed < 50, `Expected warm me < 50ms, got ${meElapsed}ms`);
+
+  // 4. me.js fallback network capture via fetch resolves immediately on /user/me response
+  let meFetchSandbox;
+  const meFetchStore = {
+    loggedIn: true,
+    userInfo: null,
+    async getUserInfo() {
+      setTimeout(() => {
+        meFetchSandbox.fetch("https://edith.xiaohongshu.com/api/sns/web/v2/user/me");
+      }, 10);
+    }
+  };
+  const meFetchCtx = createMockContext({
+    stores: new Map([["user", meFetchStore]]),
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { nickname: "NetMe", red_id: "red_net", user_id: "u_net" } }),
+      clone() { return this; }
+    })
+  });
+  meFetchSandbox = meFetchCtx.sandbox;
+  meFetchSandbox.setTimeout = setTimeout;
+  meFetchSandbox.clearTimeout = clearTimeout;
+  const origMeFetch = meFetchSandbox.fetch;
+
+  const tMeNet = Date.now();
+  const meNetRes = plain(await runAdapter("me", {}, meFetchCtx.context));
+  const meNetElapsed = Date.now() - tMeNet;
+  assert.equal(meNetRes.nickname, "NetMe");
+  assert.ok(meNetElapsed < 50, `Expected me network capture < 50ms, got ${meNetElapsed}ms`);
+  assert.equal(meFetchSandbox.fetch, origMeFetch, "me.js must restore fetch in finally");
+});

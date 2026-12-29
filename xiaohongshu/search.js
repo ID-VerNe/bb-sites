@@ -18,7 +18,7 @@ async function(args) {
   const searchKeyword = args.query || args.keyword;
   if (!searchKeyword) return { error: "Missing argument: query" };
   const rawCount = parseInt(args.count ?? args.max ?? args.limit, 10);
-  const limit = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : null;
+  const limit = Number.isFinite(rawCount) ? Math.max(1, rawCount) : null;
 
   const sortAliases = {
     general: "general",
@@ -121,82 +121,48 @@ async function(args) {
 
   let availableFilters = [];
   let appliedFilterParams = buildSearchFilters([], requestedSort);
-
   let captured = null;
-  const origOpen = XMLHttpRequest.prototype.open;
-  const origSend = XMLHttpRequest.prototype.send;
-  const origFetch = globalThis.fetch;
 
-  XMLHttpRequest.prototype.open = function(method, url) {
-    this.__bbUrl = url;
-    return origOpen.apply(this, arguments);
-  };
+  const router = helper.getRouter();
+  if (!router) {
+    return { error: "Router not found", hint: "Refresh the page and retry" };
+  }
 
-  XMLHttpRequest.prototype.send = function(body) {
-    if (String(this.__bbUrl || "").includes("search/notes")) {
-      const request = this;
-      const orig = request.onreadystatechange;
-      request.onreadystatechange = function() {
-        if (request.readyState === 4 && !captured) {
-          try {
-            const parsed = JSON.parse(request.responseText);
-            if (parsed?.data?.items) captured = parsed;
-          } catch {}
-        }
-        if (orig) return orig.apply(this, arguments);
-      };
-    }
-    return origSend.apply(this, arguments);
-  };
+  const routeReady = await helper.navigate(
+    "/search_result",
+    { keyword: searchKeyword, source: "web_search_result_notes" },
+    10000
+  );
 
-  globalThis.fetch = async function(resource, init) {
-    const response = await origFetch.apply(this, arguments);
-    try {
-      const url = typeof resource === "string" ? resource : resource?.url;
-      if (!captured && url && String(url).includes("search/notes")) {
-        const parsed = await response.clone().json();
-        if (parsed?.data?.items) captured = parsed;
-      }
-    } catch {}
-    return response;
-  };
+  if (!routeReady || routeReady.path !== "/search_result") {
+    return { error: "Search page did not load", hint: "Retry from an open Xiaohongshu tab" };
+  }
+
+  availableFilters = await helper.waitForStoreReady(() => {
+    const filters = helper.toPlain(searchStore.filters || []);
+    return Array.isArray(filters) && filters.length > 0 ? filters : null;
+  }, 5000, 50) || helper.toPlain(searchStore.filters || []);
+
+  appliedFilterParams = buildSearchFilters(availableFilters, requestedSort);
+  const activeFilters = buildActiveFilters(availableFilters, appliedFilterParams);
+
+  const hasSearchContext = Boolean(searchStore.searchContext);
+  const hadOwnPageSize = hasSearchContext && Object.prototype.hasOwnProperty.call(searchStore.searchContext, "pageSize");
+  const prevPageSize = hasSearchContext ? searchStore.searchContext.pageSize : undefined;
+
+  const capture = helper.createResponseCapture(
+    "search/notes",
+    (parsed) => Boolean(parsed?.data?.items)
+  );
 
   try {
-    const router = helper.getRouter();
-    if (!router) {
-      return { error: "Router not found", hint: "Refresh the page and retry" };
-    }
-
-    router.push({
-      path: "/search_result",
-      query: { keyword: searchKeyword, source: "web_search_result_notes" }
-    }).catch(() => {});
-
-    const routeReady = await helper.waitFor(() => {
-      const route = router.currentRoute?.value;
-      if (!route) return null;
-      return route.path === "/search_result" ? route : null;
-    }, 10000, 250);
-
-    if (!routeReady) {
-      return { error: "Search page did not load", hint: "Retry from an open Xiaohongshu tab" };
-    }
-
-    await helper.sleep(1200);
-
-    availableFilters = await helper.waitFor(() => {
-      const filters = helper.toPlain(searchStore.filters || []);
-      return Array.isArray(filters) && filters.length > 0 ? filters : null;
-    }, 5000, 200) || helper.toPlain(searchStore.filters || []);
-
-    appliedFilterParams = buildSearchFilters(availableFilters, requestedSort);
-    const activeFilters = buildActiveFilters(availableFilters, appliedFilterParams);
-
     searchStore.mutateSearchValue?.(searchKeyword);
     if (searchStore.searchContext) {
       searchStore.searchContext.keyword = searchKeyword;
       searchStore.searchContext.page = 1;
-      searchStore.searchContext.pageSize = searchStore.searchContext.pageSize || 20;
+      searchStore.searchContext.pageSize = limit !== null
+        ? Math.min(limit, 20)
+        : (searchStore.searchContext.pageSize || 20);
       searchStore.searchContext.searchId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
       searchStore.searchContext.sort = requestedSort;
       searchStore.searchContext.noteType = searchStore.searchContext.noteType ?? 0;
@@ -212,7 +178,6 @@ async function(args) {
 
     searchStore.resetSearchNoteStore?.();
     if (searchStore.feeds) searchStore.feeds = [];
-    captured = null;
     try {
       if (searchStore.searchNotes) {
         searchStore.searchNotes();
@@ -221,12 +186,20 @@ async function(args) {
       }
     } catch {}
 
-    await helper.waitFor(() => captured, 12000, 200);
-    await helper.sleep(300);
+    try {
+      captured = await helper.withTimeout(capture.promise, 12000, "Search response timed out");
+    } catch {
+      captured = capture.getValue();
+    }
   } finally {
-    XMLHttpRequest.prototype.open = origOpen;
-    XMLHttpRequest.prototype.send = origSend;
-    globalThis.fetch = origFetch;
+    capture.restore();
+    if (hasSearchContext && searchStore.searchContext) {
+      if (hadOwnPageSize) {
+        searchStore.searchContext.pageSize = prevPageSize;
+      } else {
+        delete searchStore.searchContext.pageSize;
+      }
+    }
   }
 
   const rawItems = Array.isArray(captured?.data?.items)
@@ -235,10 +208,12 @@ async function(args) {
 
   helper.rememberNoteTokens(rawItems);
 
-  const allNotes = (Array.isArray(rawItems) ? rawItems : [])
-    .map(helper.mapNoteCardItem)
-    .filter((note) => note && /^[a-f0-9]+$/i.test(String(note.note_id)))
-    .map((note) => ({
+  const notes = [];
+  for (const item of (Array.isArray(rawItems) ? rawItems : [])) {
+    if (limit !== null && notes.length >= limit) break;
+    const note = helper.mapNoteCardItem(item);
+    if (!note || !/^[a-f0-9]+$/i.test(String(note.note_id))) continue;
+    notes.push({
       note_id: note.note_id,
       xsec_token: note.xsec_token,
       title: note.title,
@@ -248,8 +223,8 @@ async function(args) {
       author_id: note.author_id,
       likes: note.likes,
       time: note.time
-    }));
-  const notes = limit !== null ? allNotes.slice(0, limit) : allNotes;
+    });
+  }
 
   if (captured && captured.success === false) {
     return {

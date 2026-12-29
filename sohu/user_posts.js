@@ -21,8 +21,126 @@ async function(args) {
   if (!args.xpt) return {error: 'Missing argument: xpt'};
   const days = parseInt(args.days) || 90;
 
-  // 等待页面稳定，读取当前页面实际 xpt
-  await new Promise(r => setTimeout(r, 1500));
+  function isElementHidden(el) {
+    if (!el) return true;
+    if (el.hidden) return true;
+    const style = el.style;
+    if (style && (style.display === 'none' || style.visibility === 'hidden')) return true;
+    return false;
+  }
+
+  function hasEndOfFeedMarker(cards) {
+    const candidates = [];
+    const lastCard = cards.length > 0 ? cards[cards.length - 1] : null;
+    if (lastCard) {
+      let sib = lastCard.nextElementSibling;
+      while (sib) {
+        candidates.push(sib);
+        sib = sib.nextElementSibling;
+      }
+      const parent = lastCard.parentElement;
+      if (parent && parent.nextElementSibling) {
+        candidates.push(parent.nextElementSibling);
+      }
+    }
+    for (const el of candidates) {
+      if (!isElementHidden(el) && (el.textContent || '').includes('暂无更多内容')) {
+        return true;
+      }
+    }
+    const footers = document.querySelectorAll('.feed-footer, .no-more, .load-more, .loading-more, .list-footer, .empty-tip');
+    for (const el of footers) {
+      if (!isElementHidden(el) && (el.textContent || '').includes('暂无更多内容')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async function waitForDomChange(target, predicate, timeoutMs, quietMs) {
+    if (predicate() && (!quietMs || quietMs <= 0)) return true;
+    let observer = null;
+    let maxTimer = null;
+    let quietTimer = null;
+    let pollTimer = null;
+    const clearT = (id) => {
+      if (id != null && typeof clearTimeout === 'function') clearTimeout(id);
+    };
+    try {
+      return await new Promise((resolve) => {
+        let done = false;
+        const finish = (matched) => {
+          if (done) return;
+          done = true;
+          resolve(matched);
+        };
+        const scheduleQuiet = () => {
+          clearT(quietTimer);
+          if (!quietMs || quietMs <= 0) {
+            finish(true);
+          } else {
+            quietTimer = setTimeout(() => finish(true), quietMs);
+          }
+        };
+        const check = () => {
+          if (done) return;
+          if (predicate()) {
+            scheduleQuiet();
+          }
+        };
+        maxTimer = setTimeout(() => finish(Boolean(predicate())), timeoutMs);
+        if (typeof MutationObserver === 'function' && target) {
+          try {
+            observer = new MutationObserver(() => {
+              if (done) return;
+              if (quietTimer != null) {
+                scheduleQuiet();
+              } else {
+                check();
+              }
+            });
+            observer.observe(target, { childList: true, subtree: true });
+          } catch {
+            observer = null;
+          }
+        }
+        if (predicate()) {
+          scheduleQuiet();
+          return;
+        }
+        if (!observer) {
+          const poll = () => {
+            if (done) return;
+            if (predicate()) {
+              scheduleQuiet();
+              return;
+            }
+            pollTimer = setTimeout(poll, 50);
+          };
+          pollTimer = setTimeout(poll, 50);
+        }
+      });
+    } finally {
+      try {
+        if (observer) observer.disconnect();
+      } catch {}
+      clearT(maxTimer);
+      clearT(quietTimer);
+      clearT(pollTimer);
+    }
+  }
+
+  // 等待页面稳定（有文章卡片或已到底部标记时立即继续，最多等待 2500ms），读取当前页面实际 xpt
+  const rootTarget = document.body || document.documentElement || null;
+  await waitForDomChange(
+    rootTarget,
+    () => {
+      const initialCards = document.querySelectorAll('.TPLImageTextFeedItem');
+      return initialCards.length > 0 || hasEndOfFeedMarker(initialCards);
+    },
+    2500,
+    0
+  );
   const currentXpt = new URLSearchParams(location.search).get('xpt');
   // 使用当前页面的实际 xpt（collect.js 已通过 bbOpen 确保页面正确）
   // 单独命令行调用时，请先执行 bb-browser open <url> 再执行此命令
@@ -69,42 +187,6 @@ async function(args) {
   let processedIndex = 0;
   let reachedEnd = false;
   let noNewCount = 0;
-
-  function isElementHidden(el) {
-    if (!el) return true;
-    if (el.hidden) return true;
-    const style = el.style;
-    if (style && (style.display === 'none' || style.visibility === 'hidden')) return true;
-    return false;
-  }
-
-  function hasEndOfFeedMarker(cards) {
-    const candidates = [];
-    const lastCard = cards.length > 0 ? cards[cards.length - 1] : null;
-    if (lastCard) {
-      let sib = lastCard.nextElementSibling;
-      while (sib) {
-        candidates.push(sib);
-        sib = sib.nextElementSibling;
-      }
-      const parent = lastCard.parentElement;
-      if (parent && parent.nextElementSibling) {
-        candidates.push(parent.nextElementSibling);
-      }
-    }
-    for (const el of candidates) {
-      if (!isElementHidden(el) && (el.textContent || '').includes('暂无更多内容')) {
-        return true;
-      }
-    }
-    const footers = document.querySelectorAll('.feed-footer, .no-more, .load-more, .loading-more, .list-footer, .empty-tip');
-    for (const el of footers) {
-      if (!isElementHidden(el) && (el.textContent || '').includes('暂无更多内容')) {
-        return true;
-      }
-    }
-    return false;
-  }
 
   for (let step = 0; step < MAX_SCROLL_STEPS; step++) {
     const prevSize = seenIds.size;
@@ -160,8 +242,18 @@ async function(args) {
     }
 
     if (step + 1 < MAX_SCROLL_STEPS) {
+      const beforeCardCount = cards.length;
+      const scrollTarget = document.body || (cards.length > 0 ? cards[cards.length - 1].parentElement : null) || document.documentElement || null;
       window.scrollBy(0, 3000);
-      await new Promise(r => setTimeout(r, 1500));
+      await waitForDomChange(
+        scrollTarget,
+        () => {
+          const nextCards = document.querySelectorAll('.TPLImageTextFeedItem');
+          return nextCards.length !== beforeCardCount || hasEndOfFeedMarker(nextCards);
+        },
+        1500,
+        100
+      );
     }
   }
 
