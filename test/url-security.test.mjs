@@ -811,3 +811,85 @@ for (const spec of SEARCH_COUNT_ADAPTERS) {
     assert.equal(resolved.searchParams.get(spec.expectedParamKey), spec.expectedValue);
   });
 }
+
+test("xiaohongshu/note.js and xiaohongshu/comments.js reject path traversal, selector injection, and non-Xiaohongshu URLs", async () => {
+  const helperSource = readFileSync(join(REPO_ROOT, "xiaohongshu/_helper.js"), "utf8");
+  const badInputs = [
+    "../../canary?xsec_token=test#",
+    '"], a[href*="',
+    "https://evil.invalid/explore/69aa7160000000001b01634d?xsec_token=tok",
+    "//www.xiaohongshu.com/explore/69aa7160000000001b01634d?xsec_token=tok",
+  ];
+
+  for (const relPath of ["xiaohongshu/note.js", "xiaohongshu/comments.js"]) {
+    const source = readFileSync(join(REPO_ROOT, relPath), "utf8");
+    const body = source.replace(/\/\*\s*@meta[\s\S]*?\*\//, "").trim();
+
+    for (const bad of badInputs) {
+      const pushedRoutes = [];
+      const detailCalls = [];
+      const selectorCalls = [];
+      const stores = new Map([
+        ["user", { loggedIn: true }],
+        [
+          "note",
+          {
+            noteDetailMap: {},
+            setCurrentNoteId() {},
+            async getNoteDetailByNoteId(id) {
+              detailCalls.push(id);
+            },
+          },
+        ],
+      ]);
+      const router = {
+        currentRoute: { value: { path: "/explore", query: {} } },
+        push(loc) {
+          pushedRoutes.push(loc);
+          return Promise.resolve();
+        },
+      };
+      const sandbox = {
+        URL,
+        URLSearchParams,
+        encodeURIComponent,
+        decodeURIComponent,
+        setTimeout: (fn) => {
+          queueMicrotask(fn);
+          return 0;
+        },
+        clearTimeout: () => {},
+        location: { origin: "https://www.xiaohongshu.com", href: "https://www.xiaohongshu.com/explore" },
+        document: {
+          querySelector(sel) {
+            if (sel === "#app") {
+              return { __vue_app__: { config: { globalProperties: { $pinia: { _s: stores }, $router: router } } } };
+            }
+            return null;
+          },
+          querySelectorAll(sel) {
+            selectorCalls.push(sel);
+            return [];
+          },
+        },
+        console,
+      };
+      sandbox.globalThis = sandbox;
+      const context = vm.createContext(sandbox);
+      const res = await vm.runInContext(
+        `(async function(){${helperSource}\nreturn (${body})(${JSON.stringify({ note_id: bad })});})()`,
+        context,
+        { filename: relPath },
+      );
+
+      assert.equal(res.error, "Invalid note_id", `${relPath}: expected Invalid note_id for ${bad}`);
+      assert.equal(pushedRoutes.length, 0, `${relPath}: must not call router.push for ${bad}`);
+      assert.equal(detailCalls.length, 0, `${relPath}: must not call getNoteDetailByNoteId for ${bad}`);
+      assert.equal(
+        selectorCalls.some((s) => s.includes(bad)),
+        false,
+        `${relPath}: must not interpolate ${bad} into querySelectorAll`,
+      );
+    }
+  }
+});

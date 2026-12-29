@@ -68,16 +68,37 @@ function createMockContext(overrides = {}) {
         };
 
   const anchors = overrides.anchors || [];
+  const selectorCalls = [];
   const document = {
     querySelector(selector) {
       if (selector === "#app") return appEl;
       return null;
     },
     querySelectorAll(selector) {
-      if (selector.startsWith('a[href*="')) return anchors;
+      selectorCalls.push(selector);
+      if (selector === "a[href]" || selector.startsWith('a[href*="')) return anchors;
       return [];
     }
   };
+
+  const domParserCalls = [];
+  class MockDOMParser {
+    parseFromString(html, mimeType) {
+      domParserCalls.push({ html, mimeType });
+      const scripts = [];
+      const scriptRe = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
+      let match;
+      while ((match = scriptRe.exec(String(html ?? ""))) !== null) {
+        scripts.push({ textContent: match[1] });
+      }
+      return {
+        querySelectorAll(selector) {
+          if (selector === "script") return scripts;
+          return [];
+        }
+      };
+    }
+  }
 
   const fetchImpl =
     overrides.fetch ||
@@ -117,6 +138,7 @@ function createMockContext(overrides = {}) {
     clearTimeout: () => {},
     location: { origin: "https://www.xiaohongshu.com", href: "https://www.xiaohongshu.com/explore" },
     document,
+    DOMParser: overrides.DOMParser || MockDOMParser,
     XMLHttpRequest: overrides.XMLHttpRequest || MockXMLHttpRequest,
     fetch: fetchImpl
   };
@@ -124,7 +146,7 @@ function createMockContext(overrides = {}) {
   sandbox.window = sandbox;
 
   const context = vm.createContext(sandbox);
-  return { context, sandbox, stores, router };
+  return { context, sandbox, stores, router, selectorCalls, domParserCalls };
 }
 
 async function runAdapter(adapterName, args, context) {
@@ -635,4 +657,112 @@ test("xiaohongshu/_helper.js navigate settles without fixed waitMs sleep and ope
   const elapsedDelayed = Date.now() - t1;
   assert.equal(delayedRoute.path, "/explore/note456");
   assert.ok(elapsedDelayed < 500, `Expected async-route navigate < 500ms, got ${elapsedDelayed}ms`);
+});
+
+test("parseInitialState avoids eval, ignores <meta> traps, and parses undefined tokens safely", async () => {
+  const helperSrc = await readXhsFile("_helper.js");
+  assert.doesNotMatch(helperSrc, /\beval\s*\(/, "_helper.js must not call eval");
+
+  // 1. Canary in <meta> tag must never execute, while subsequent valid <script> parses cleanly
+  const canaryHtml =
+    '<!doctype html><html><head>' +
+    '<meta name="description" content="__INITIAL_STATE__={canary:(globalThis.__eval_canary=\'executed\',1)}</script>">' +
+    "</head><body>" +
+    '<script>window.__OTHER__={"ignore":true};</script>' +
+    '<script>window.__INITIAL_STATE__={"user":{"activeTab":{"index":0},"noteQueries":[{"hasMore":false}],"notes":[[{"id":"69aa7160000000001b01634a","xsecToken":"tok_safe","noteCard":{"displayTitle":"contains undefined and } and \\"quotes\\"","type":"normal","user":{"nickname":"Tester","userId":"u1"},"interactInfo":{"likedCount":"1"},"cover":{"urlDefault":"https://img.example/c.jpg"},"time":undefined,"extra":[undefined,"undefined"]}}]]}};</script>' +
+    "</body></html>";
+
+  const { context, sandbox, domParserCalls } = createMockContext({
+    stores: new Map([["user", { loggedIn: true }]]),
+    fetch: async () => ({ ok: true, status: 200, text: async () => canaryHtml })
+  });
+
+  const result = plain(await runAdapter("user_posts", { user_id: "u1" }, context));
+  assert.notEqual(sandbox.__eval_canary, "executed", "canary expression in <meta> must never execute");
+  assert.equal(domParserCalls.length, 1);
+  assert.equal(domParserCalls[0].mimeType, "text/html");
+  assert.equal(result.count, 1);
+  assert.equal(result.has_more, false);
+  assert.equal(result.notes[0].note_id, "69aa7160000000001b01634a");
+  assert.equal(result.notes[0].title, 'contains undefined and } and "quotes"');
+  assert.equal(result.notes[0].time, null);
+
+  // 2. Malicious JS expression inside <script> must fail JSON.parse without executing code
+  const maliciousScriptHtml =
+    '<html><body><script>window.__INITIAL_STATE__={canary:(globalThis.__eval_canary="executed",1)}</script></body></html>';
+  const malCtx = createMockContext({
+    stores: new Map([["user", { loggedIn: true }]]),
+    fetch: async () => ({ ok: true, status: 200, text: async () => maliciousScriptHtml })
+  });
+  const malResult = plain(await runAdapter("user_posts", { user_id: "u1" }, malCtx.context));
+  assert.notEqual(malCtx.sandbox.__eval_canary, "executed", "malicious script expression must never execute");
+  assert.equal(typeof malResult.error, "string");
+  assert.equal(malResult.hint, "Profile page could not be loaded with the current login state");
+});
+
+test("note.js and comments.js reject traversal/injection note_id and resolve DOM tokens without selector interpolation", async () => {
+  const detailCalls = [];
+  const noteStore = {
+    noteDetailMap: {},
+    setCurrentNoteId() {},
+    async getNoteDetailByNoteId(id) {
+      detailCalls.push(id);
+    }
+  };
+
+  const badPayloads = [
+    "../../canary?xsec_token=test#",
+    '"], a[href*="',
+    "https://evil.example/explore/69aa7160000000001b01634d?xsec_token=tok",
+    "//www.xiaohongshu.com/explore/69aa7160000000001b01634d?xsec_token=tok",
+    "https://www.xiaohongshu.com/explore/69aa7160000000001b01634d/../../canary?xsec_token=tok",
+    "http://www.xiaohongshu.com/explore/69aa7160000000001b01634d?xsec_token=tok"
+  ];
+
+  for (const adapterName of ["note", "comments"]) {
+    for (const payload of badPayloads) {
+      detailCalls.length = 0;
+      const { context, router, selectorCalls } = createMockContext({
+        stores: new Map([
+          ["user", { loggedIn: true }],
+          ["note", noteStore]
+        ])
+      });
+      const res = plain(await runAdapter(adapterName, { note_id: payload }, context));
+      assert.equal(res.error, "Invalid note_id", `${adapterName}.js must reject ${payload}`);
+      assert.equal(router.pushed.length, 0, `${adapterName}.js must not navigate for ${payload}`);
+      assert.equal(detailCalls.length, 0, `${adapterName}.js must not fetch detail for ${payload}`);
+      assert.equal(
+        selectorCalls.some((s) => s.includes(payload)),
+        false,
+        `${adapterName}.js must not interpolate ${payload} into querySelectorAll`
+      );
+    }
+  }
+
+  // Valid bare note_id resolves xsec_token from DOM anchor via safe "a[href]" query
+  const validId = "69aa7160000000001b016355";
+  const validStore = {
+    noteDetailMap: {},
+    setCurrentNoteId() {},
+    async getNoteDetailByNoteId(id) {
+      this.noteDetailMap[id] = {
+        note: { noteId: id, xsecToken: "tok_dom_1", title: "From DOM" },
+        comments: { firstRequestFinish: true, hasMore: false, cursor: null, list: [] }
+      };
+    }
+  };
+  const domCtx = createMockContext({
+    stores: new Map([
+      ["user", { loggedIn: true }],
+      ["note", validStore]
+    ]),
+    anchors: [
+      { href: `https://www.xiaohongshu.com/explore/${validId}?xsec_token=tok_dom_1` }
+    ]
+  });
+  const okRes = plain(await runAdapter("note", { note_id: validId }, domCtx.context));
+  assert.equal(okRes.note_id, validId);
+  assert.equal(okRes.xsec_token, "tok_dom_1");
+  assert.deepEqual(domCtx.selectorCalls, ["a[href]"]);
 });

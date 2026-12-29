@@ -81,10 +81,96 @@ function flattenNoteGroups(groups) {
   return result;
 }
 
+const NOTE_ID_RE = /^[a-z0-9]+$/i;
+const NOTE_PATH_RE = /^\/(?:explore|search_result)\/([a-z0-9]+)\/?$/i;
+const ALLOWED_XHS_HOSTS = new Set(["www.xiaohongshu.com", "xiaohongshu.com"]);
+
+function isValidNoteId(noteId) {
+  return typeof noteId === "string" && NOTE_ID_RE.test(noteId);
+}
+
+function extractBalancedJsonObject(text, startIndex) {
+  if (text[startIndex] !== "{") return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = startIndex; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === "{") {
+      depth += 1;
+    } else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return text.slice(startIndex, i + 1);
+    }
+  }
+  return null;
+}
+
+function replaceUndefinedTokens(jsonLike) {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  const isIdentChar = (ch) => ch !== undefined && /[A-Za-z0-9_$]/.test(ch);
+  for (let i = 0; i < jsonLike.length; ) {
+    const ch = jsonLike[i];
+    if (inString) {
+      out += ch;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (
+      jsonLike.startsWith("undefined", i) &&
+      !isIdentChar(jsonLike[i - 1]) &&
+      !isIdentChar(jsonLike[i + 9])
+    ) {
+      out += "null";
+      i += 9;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
 function parseInitialState(html) {
-  const match = html.match(/__INITIAL_STATE__=(\{[\s\S]*?\})<\/script>/);
-  if (!match) throw new Error("SSR state not found");
-  return (0, eval)("(" + match[1] + ")");
+  const doc = new DOMParser().parseFromString(String(html ?? ""), "text/html");
+  const scripts = doc?.querySelectorAll ? doc.querySelectorAll("script") : [];
+  for (const script of scripts) {
+    const text = script?.textContent || "";
+    const match = /\bwindow\.__INITIAL_STATE__\s*=\s*/.exec(text);
+    if (!match) continue;
+    const startIndex = match.index + match[0].length;
+    const rawObject = extractBalancedJsonObject(text, startIndex);
+    if (!rawObject) continue;
+    return JSON.parse(replaceUndefinedTokens(rawObject));
+  }
+  throw new Error("SSR state not found");
 }
 
 async function fetchHtml(url) {
@@ -95,26 +181,38 @@ async function fetchHtml(url) {
 
 function parseNoteInput(input) {
   const raw = String(input ?? "").trim();
-  let noteId = raw;
-  let xsecToken = null;
   if (!raw) return { noteId: "", xsecToken: null };
-  try {
-    const url = new URL(raw, location.origin);
-    const match = url.pathname.match(/\/(?:explore|search_result)\/([a-z0-9]+)/i);
-    if (match) noteId = match[1];
-    xsecToken = url.searchParams.get("xsec_token");
-  } catch {}
-  const idMatch = raw.match(/(?:explore|search_result)\/([a-z0-9]+)/i);
-  if (idMatch) noteId = idMatch[1];
-  const tokenMatch = raw.match(/[?&]xsec_token=([^&#]+)/i);
-  if (!xsecToken && tokenMatch) {
-    try { xsecToken = decodeURIComponent(tokenMatch[1]); } catch { xsecToken = tokenMatch[1]; }
+  if (isValidNoteId(raw)) {
+    return { noteId: raw, xsecToken: null };
   }
-  return { noteId, xsecToken };
+  const isHttpsUrl = /^https:\/\//i.test(raw);
+  const isRelativeNotePath = /^\/(?:explore|search_result)\//i.test(raw);
+  if (!isHttpsUrl && !isRelativeNotePath) {
+    return { noteId: "", xsecToken: null };
+  }
+  const rawBeforeQuery = raw.split(/[?#]/, 1)[0];
+  if (/(?:^|\/)\.\.(?:\/|$)/.test(rawBeforeQuery)) {
+    return { noteId: "", xsecToken: null };
+  }
+  try {
+    const url = isHttpsUrl ? new URL(raw) : new URL(raw, "https://www.xiaohongshu.com");
+    if (url.protocol !== "https:" || !ALLOWED_XHS_HOSTS.has(url.hostname.toLowerCase())) {
+      return { noteId: "", xsecToken: null };
+    }
+    const match = url.pathname.match(NOTE_PATH_RE);
+    if (!match || !isValidNoteId(match[1])) {
+      return { noteId: "", xsecToken: null };
+    }
+    const xsecToken = url.searchParams.get("xsec_token") || null;
+    return { noteId: match[1], xsecToken };
+  } catch {
+    return { noteId: "", xsecToken: null };
+  }
 }
 
 function buildNoteUrl(noteId, xsecToken) {
-  return `https://www.xiaohongshu.com/explore/${noteId}?xsec_token=${encodeURIComponent(xsecToken)}&xsec_source=`;
+  if (!isValidNoteId(noteId)) throw new Error("Invalid note id");
+  return `https://www.xiaohongshu.com/explore/${encodeURIComponent(noteId)}?xsec_token=${encodeURIComponent(xsecToken)}&xsec_source=`;
 }
 
 function getTokenCache() {
@@ -142,7 +240,7 @@ function findTokenInCollection(items, noteId) {
 }
 
 function resolveNoteToken(noteId) {
-  if (!noteId) return null;
+  if (!isValidNoteId(noteId)) return null;
   const cached = getTokenCache()[noteId];
   if (cached) return cached;
   const detail = getStore("note")?.noteDetailMap?.[noteId];
@@ -154,9 +252,10 @@ function resolveNoteToken(noteId) {
   if (feedToken) return feedToken;
   const userToken = findTokenInCollection(flattenNoteGroups(getStore("user")?.notes), noteId);
   if (userToken) return userToken;
-  const anchors = document.querySelectorAll(`a[href*="${noteId}"]`);
+  const anchors = document.querySelectorAll("a[href]");
   for (const anchor of anchors) {
-    const parsed = parseNoteInput(anchor.href || anchor.getAttribute("href") || "");
+    const href = anchor.href || anchor.getAttribute?.("href") || "";
+    const parsed = parseNoteInput(href);
     if (parsed.noteId === noteId && parsed.xsecToken) return parsed.xsecToken;
   }
   return null;
@@ -164,11 +263,14 @@ function resolveNoteToken(noteId) {
 
 function resolveNoteIdentity(input) {
   const parsed = parseNoteInput(input);
+  if (!parsed.noteId) {
+    return { noteId: "", xsecToken: null, url: null };
+  }
   const xsecToken = parsed.xsecToken || resolveNoteToken(parsed.noteId);
   return {
     noteId: parsed.noteId,
     xsecToken,
-    url: parsed.noteId && xsecToken ? buildNoteUrl(parsed.noteId, xsecToken) : null
+    url: xsecToken ? buildNoteUrl(parsed.noteId, xsecToken) : null
   };
 }
 
@@ -190,9 +292,10 @@ async function navigate(path, query, waitMs = 1500) {
 
 async function openNoteAndWait(noteId, xsecToken, requireComments = false) {
   if (!noteId || !xsecToken) throw new Error("Missing note id or xsec token");
+  if (!isValidNoteId(noteId)) throw new Error("Invalid note id");
   const noteStore = getStore("note");
   if (!noteStore) throw new Error("Note store not found");
-  await navigate(`/explore/${noteId}`, { xsec_token: xsecToken, xsec_source: "" }, 1800);
+  await navigate(`/explore/${encodeURIComponent(noteId)}`, { xsec_token: xsecToken, xsec_source: "" }, 1800);
   if (noteStore.setCurrentNoteId) noteStore.setCurrentNoteId(noteId);
   if (noteStore.getNoteDetailByNoteId) {
     try {
