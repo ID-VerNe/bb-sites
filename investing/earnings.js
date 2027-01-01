@@ -16,11 +16,15 @@
 
 async function(args) {
   const today = new Date().toISOString().slice(0, 10);
-  const from = args.from ? String(args.from).trim() : today;
-  const to = args.to ? String(args.to).trim() : from;
-  if (!investingIsIsoDate(from)) return {error: 'Invalid argument: from must be YYYY-MM-DD', hint: 'Example: --from 2026-06-01'};
-  if (!investingIsIsoDate(to)) return {error: 'Invalid argument: to must be YYYY-MM-DD', hint: 'Example: --to 2026-06-06'};
-  if (from > to) return {error: 'Invalid date range: from must be on or before to'};
+  const range = investingValidateDateRange(args, {
+    defaultFrom: today,
+    defaultTo: (f) => f,
+    fromHint: 'Example: --from 2026-06-01',
+    toHint: 'Example: --to 2026-06-06'
+  });
+  if (!range.ok) return range.error;
+  const from = range.from;
+  const to = range.to;
 
   // Country name -> investing.com country IDs
   const countryMap = {
@@ -84,7 +88,7 @@ async function(args) {
       formData.append('last_time_scope', lastTimeScope);
     }
 
-    const res = await investingFetchJson(
+    const res = await investingFetchApi(
       'https://www.investing.com/earnings-calendar/Service/getCalendarFilteredData',
       {
         method: 'POST',
@@ -97,10 +101,8 @@ async function(args) {
       },
       'earnings calendar'
     );
-    if (!res.ok) return {error: res.error, hint: res.hint};
-    const data = res.data || {};
-    const apiError = investingApiErrors(data);
-    if (apiError) return {error: apiError};
+    if (!res.ok) return res.error;
+    const data = res.data;
 
     // Parse the HTML table fragment with an inert DOMParser (never innerHTML).
     const tableHtml = typeof data.data === 'string' ? data.data : '';

@@ -18,40 +18,7 @@ async function(args) {
   const format = args.format || 'json';
   const startPage = fetchAll ? 1 : (parseInt(args.page) || 1);
 
-  const strip = (html) => (html || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
-
-  const parsePost = (s) => {
-    const item = {
-      id: s.idstr || String(s.id),
-      mblogid: s.mblogid,
-      text: s.text_raw || strip(s.text || ''),
-      created_at: s.created_at,
-      source: strip(s.source || ''),
-      reposts_count: s.reposts_count || 0,
-      comments_count: s.comments_count || 0,
-      likes_count: s.attitudes_count || 0,
-      is_long_text: !!s.isLongText,
-      pic_count: s.pic_num || 0,
-      user: {
-        id: s.user?.id,
-        screen_name: s.user?.screen_name,
-        verified: s.user?.verified || false
-      },
-      url: 'https://weibo.com/' + (s.user?.id || '') + '/' + (s.mblogid || '')
-    };
-
-    if (s.retweeted_status) {
-      const rt = s.retweeted_status;
-      item.retweeted = {
-        id: rt.idstr || String(rt.id),
-        text: rt.text_raw || strip(rt.text || ''),
-        user: rt.user?.screen_name || '[deleted]',
-        likes_count: rt.attitudes_count || 0
-      };
-    }
-
-    return item;
-  };
+  const parsePost = (s) => weiboMapStatus(s, {retweetVariant: 'likes'});
 
   // Fetch total count from tags API
   let total = null;
@@ -77,11 +44,9 @@ async function(args) {
   }
 
   const fetchPage = async (pageNum) => {
-    const resp = await fetch('/ajax/favorites/all_fav?page=' + pageNum, {credentials: 'include'});
-    if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
-    const data = await resp.json();
-    if (!data.ok) return {error: 'API error: ' + (data.msg || 'unknown'), hint: 'Not logged in?'};
-    return {items: Array.isArray(data.data) ? data.data : []};
+    const res = await weiboFetchAjax('/ajax/favorites/all_fav?page=' + pageNum);
+    if (!res.ok) return res.error;
+    return {items: Array.isArray(res.data.data) ? res.data.data : []};
   };
 
   for (let offset = 0; offset < maxPages; offset += BATCH_SIZE) {

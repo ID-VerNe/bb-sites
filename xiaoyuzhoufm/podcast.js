@@ -4,7 +4,8 @@
   "description": "获取小宇宙播客节目详情 (Get XiaoyuzhouFM podcast details: title, subscribers, episodes, plays, comments)",
   "domain": "www.xiaoyuzhoufm.com",
   "args": {
-    "pid": {"required": true, "description": "Podcast ID (URL 中的 ID)", "pattern": "^[a-fA-F0-9]+$"}
+    "pid": {"required": true, "description": "Podcast ID (URL 中的 ID)", "pattern": "^[a-fA-F0-9]+$"},
+    "count": {"required": false, "description": "Number of episodes to enrich and return (default 20, range 0-20)"}
   },
   "max_concurrency": 4,
   "readOnly": true,
@@ -15,6 +16,8 @@
 async function(args) {
   if (!args.pid) return {error: 'Missing argument: pid'};
   if (!/^[a-fA-F0-9]+$/.test(String(args.pid))) return {error: 'Invalid argument: pid', hint: 'Podcast ID must be hexadecimal'};
+  var parsedCount = parseInt(args.count, 10);
+  var count = Math.min(Math.max(Number.isFinite(parsedCount) ? parsedCount : 20, 0), 20);
 
   // Step 1: fetch 播客页面拿 __NEXT_DATA__（含 buildId + 播客基础信息）
   var url = 'https://www.xiaoyuzhoufm.com/podcast/' + encodeURIComponent(args.pid);
@@ -75,8 +78,8 @@ async function(args) {
   }
 
   // Step 3: 用 _next/data API 批量拿每集的 playCount / commentCount / favoriteCount（限流并发 4）
-  if (buildId && episodeList.length > 0) {
-var targets = episodeList.slice(0, 20);
+  if (buildId && count > 0 && episodeList.length > 0) {
+    var targets = episodeList.slice(0, count);
     var results = new Array(targets.length);
     var nextIndex = 0;
     var concurrency = Math.min(4, targets.length);
@@ -110,7 +113,7 @@ var targets = episodeList.slice(0, 20);
         episodeList[k].favoriteCount = epData.favoriteCount || 0;
         // shownotes: HTML → 纯文本，保留链接
         if (epData.shownotes) {
-          var tmp = new DOMParser().parseFromString(epData.shownotes, 'text/html');
+          var tmp = parser.parseFromString(epData.shownotes, 'text/html');
           // 提取所有链接
           var links = [];
           var anchors = tmp.querySelectorAll('a[href]');
@@ -134,6 +137,6 @@ var targets = episodeList.slice(0, 20);
     episodeCount: podcast.episodeCount,
     latestEpisodePubDate: podcast.latestEpisodePubDate,
     url: url,
-    episodes: episodeList.slice(0, 20)
+    episodes: episodeList.slice(0, count)
   };
 }

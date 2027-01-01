@@ -31,16 +31,13 @@ async function(args) {
   if (args.max_id) params.set('max_id', String(args.max_id));
   const url = '/ajax/statuses/buildComments?' + params.toString();
 
-  const resp = await fetch(url, {credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: resp.status === 404 ? 'Post not found' : 'Not logged in?'};
-  const data = await resp.json();
-  if (!data.ok) return {error: 'API error: ' + (data.msg || 'unknown'), hint: 'Not logged in?'};
-
-  const strip = (html) => (html || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
+  const res = await weiboFetchAjax(url, {notFoundHint: 'Post not found'});
+  if (!res.ok) return res.error;
+  const data = res.data;
 
   const comments = (data.data || []).map(c => ({
     id: c.idstr || String(c.id),
-    text: strip(c.text || ''),
+    text: weiboStripHtml(c.text || ''),
     created_at: c.created_at,
     likes_count: c.like_count || 0,
     reply_count: c.total_number || 0,
@@ -52,7 +49,7 @@ async function(args) {
     reply_to: c.reply_comment ? {
       id: c.reply_comment.idstr || String(c.reply_comment.id),
       user: c.reply_comment.user?.screen_name || '',
-      text: strip(c.reply_comment.text || '')
+      text: weiboStripHtml(c.reply_comment.text || '')
     } : null
   }));
 

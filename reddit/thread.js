@@ -36,77 +36,35 @@ async function(args) {
   const limit = Math.min(Math.max(Number.isFinite(parsedLimit) ? parsedLimit : 500, 1), 500);
   const depthLimit = Math.min(Math.max(Number.isFinite(parsedDepth) ? parsedDepth : 10, 0), 10);
   const rawUrl = String(args.url).trim();
-  if (rawUrl.startsWith('//')) {
-    return {error: 'Invalid Reddit post URL', hint: 'Protocol-relative URLs are not allowed'};
-  }
-  let pathname;
-  if (rawUrl.startsWith('/')) {
-    try {
-      const parsed = new URL(rawUrl, 'https://www.reddit.com');
-      if (parsed.origin !== 'https://www.reddit.com') {
-        return {error: 'Invalid Reddit post URL', hint: 'Provide a Reddit post URL or /r/<subreddit>/comments/<id>/ path'};
-      }
-      pathname = parsed.pathname;
-    } catch (e) {
-      return {error: 'Invalid Reddit post URL', hint: 'Provide a valid Reddit post URL'};
-    }
-  } else if (/^https?:\/\//i.test(rawUrl)) {
-    try {
-      const parsed = new URL(rawUrl);
-      const host = parsed.hostname.toLowerCase();
-      if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
-          (host !== 'reddit.com' && !/^[a-z0-9-]+\.reddit\.com$/.test(host))) {
-        return {error: 'Invalid Reddit post URL', hint: 'URL host must be reddit.com'};
-      }
-      pathname = parsed.pathname;
-    } catch (e) {
-      return {error: 'Invalid Reddit post URL', hint: 'Provide a valid Reddit post URL'};
-    }
-  } else {
-    return {error: 'Invalid Reddit post URL', hint: 'Provide a Reddit post URL (https://www.reddit.com/r/<sub>/comments/<id>/...)'};
+  const pathRes = redditExtractPathname(rawUrl);
+  if (!pathRes.ok) {
+    const hints = {
+      protocol_relative: 'Protocol-relative URLs are not allowed',
+      origin: 'Provide a Reddit post URL or /r/<subreddit>/comments/<id>/ path',
+      host: 'URL host must be reddit.com',
+      parse: 'Provide a valid Reddit post URL',
+      scheme: 'Provide a Reddit post URL (https://www.reddit.com/r/<sub>/comments/<id>/...)'
+    };
+    return {error: 'Invalid Reddit post URL', hint: hints[pathRes.reason] || 'Provide a valid Reddit post URL'};
   }
   // Normalize to /r/sub/comments/POST_ID/ — strip slug and any comment suffixes
-  // Handles: .../comments/ID/slug/, .../comments/ID/comment/CID/, .../comments/ID/slug/CID/
-  const m = pathname.match(/^\/r\/([A-Za-z0-9_]+)\/comments\/([a-z0-9]+)(?:\/|$)/);
-  if (!m) {
+  const parsedPost = redditParsePostPath(pathRes.pathname);
+  if (!parsedPost) {
     return {error: 'Invalid Reddit post URL', hint: 'Expected path /r/<subreddit>/comments/<post_id>/'};
   }
-  const path = '/r/' + encodeURIComponent(m[1]) + '/comments/' + encodeURIComponent(m[2]) + '/';
-  const canonicalUrl = 'https://www.reddit.com' + path;
+  const path = parsedPost.path;
+  const canonicalUrl = REDDIT_ORIGIN + path;
   const params = new URLSearchParams({limit: String(limit), depth: String(depthLimit), raw_json: '1'});
   const apiUrl = path + '.json?' + params.toString();
   const resp = await fetch(apiUrl, {credentials: 'include'});
   if (!resp.ok) return {error: 'HTTP ' + resp.status};
   const d = await resp.json();
-  if (!d[0]?.data?.children?.[0]?.data) return {error: 'Unexpected response', hint: 'Post may be deleted or URL is incorrect'};
-  const post = d[0].data.children[0].data;
+  const post = redditExtractPostFromThread(d);
+  if (!post) return {error: 'Unexpected response', hint: 'Post may be deleted or URL is incorrect'};
   const stats = {more: 0, depth_truncated: 0, limit_truncated: 0};
 
   const comments = [];
-
-  function flatten(children, depth) {
-    for (const child of children) {
-      if (child.kind === 'more') {
-        stats.more += Array.isArray(child.data?.children) ? child.data.children.length : 1;
-        continue;
-      }
-      if (child.kind !== 't1') continue;
-      const c = child.data;
-      if (comments.length < limit) {
-        // url 与 reddit/context 的 URL 入参配对：可直接喂给 reddit/context
-        comments.push({id: c.name, parent_id: c.parent_id, author: c.author, score: c.score, body: c.body, depth,
-          url: c.permalink ? 'https://www.reddit.com' + c.permalink : null});
-      } else {
-        stats.limit_truncated++;
-      }
-      if (c.replies?.data?.children) {
-        if (depth >= depthLimit) stats.depth_truncated += c.replies.data.children.length;
-        else flatten(c.replies.data.children, depth + 1);
-      }
-    }
-  }
-
-  flatten(d[1]?.data?.children || [], 0);
+  redditTraverseComments(d[1]?.data?.children || [], {comments, limit, depthLimit, stats});
   const data = {
     post: {id: post.name, title: post.title, author: post.author, subreddit: post.subreddit_name_prefixed,
       score: post.score, num_comments: post.num_comments, selftext: post.selftext, url: post.url, created_utc: post.created_utc},
@@ -122,7 +80,7 @@ async function(args) {
         effective_args: {url: canonicalUrl, depth: depthLimit, count: limit},
         completeness: partial ? 'partial' : 'complete',
         reason: partial ? 'comments_omitted' : 'complete',
-        source: {url: 'https://www.reddit.com' + apiUrl},
+        source: {url: REDDIT_ORIGIN + apiUrl},
         pagination: {
           limit,
           depth: depthLimit,

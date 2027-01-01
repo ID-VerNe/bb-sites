@@ -13,11 +13,8 @@
 */
 
 async function(args) {
-  const currentUrl = location.href;
-  const match = currentUrl.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
-  if (!match) return {error: 'Not on a video page', hint: 'Navigate to a YouTube video page first (youtube.com/watch?v=...)'};
-
-  const videoId = match[1];
+  const videoId = ytExtractVideoId(location.href);
+  if (!videoId) return {error: 'Not on a video page', hint: 'Navigate to a YouTube video page first (youtube.com/watch?v=...)'};
 
   // Get available tracks from ytInitialPlayerResponse
   const playerResp = window.ytInitialPlayerResponse;

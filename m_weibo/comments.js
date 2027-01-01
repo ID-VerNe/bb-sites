@@ -24,23 +24,13 @@ async function(args) {
   if (max_id) params.set('max_id', max_id);
   const url = '/comments/hotflow?' + params.toString();
 
-  const resp = await fetch(url, {
-    credentials: 'include',
-    headers: {
-      'MWeibo-Pwa': '1',
-      'X-Requested-With': 'XMLHttpRequest'
-    }
-  });
-
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Post might not exist or need login'};
-  const data = await resp.json();
-  if (!data.ok) return {error: 'API error: ' + (data.msg || 'unknown')};
-
-  const strip = (html) => (html || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
+  const res = await mweiboFetchJson(url, { httpHint: 'Post might not exist or need login' });
+  if (!res.ok) return res.error;
+  const data = res.data;
 
   const list = (data.data?.data || []).map(c => ({
     id: c.id,
-    text: strip(c.text || ''),
+    text: mweiboStripHtml(c.text || ''),
     user: c.user?.screen_name || '[unknown]',
     uid: c.user?.id,
     created_at: c.created_at,

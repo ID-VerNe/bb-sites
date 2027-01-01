@@ -16,17 +16,9 @@ async function(args) {
   const count = Math.min(parseInt(args.count) || 30, 50);
 
   // Use the mobile API for hot search
-  const resp = await fetch('/api/container/getIndex?containerid=106003type%3D25%26t%3D3%26disable_hot%3D1%26filter_type%3Drealtimehot', {
-    credentials: 'include',
-    headers: {
-      'MWeibo-Pwa': '1',
-      'X-Requested-With': 'XMLHttpRequest'
-    }
-  });
-
-  if (!resp.ok) return {error: 'HTTP ' + resp.status};
-  const data = await resp.json();
-  if (!data.ok) return {error: 'API error: ' + (data.msg || 'unknown')};
+  const res = await mweiboFetchJson('/api/container/getIndex?containerid=106003type%3D25%26t%3D3%26disable_hot%3D1%26filter_type%3Drealtimehot');
+  if (!res.ok) return res.error;
+  const data = res.data;
 
   // Find the card containing the hot search items (usually card_type 11)
   const cards = data.data?.cards || [];

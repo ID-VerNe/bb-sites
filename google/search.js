@@ -109,16 +109,61 @@ async function(args) {
     if (runtimeBlock) return runtimeBlock;
   }
 
+  function extractTextExcludingHeadingAndCite(root, maxChars) {
+    const parts = [];
+    let collectedLen = 0;
+    let leadingTrimmed = false;
+
+    function walk(node) {
+      if (!node || collectedLen >= maxChars) return;
+      const children = node.childNodes;
+      if (!children || !children.length) return;
+      for (let i = 0; i < children.length; i++) {
+        if (collectedLen >= maxChars) return;
+        const child = children[i];
+        if (!child) continue;
+        if (child.nodeType === 3) {
+          let val = child.nodeValue || child.textContent || '';
+          if (!leadingTrimmed) {
+            val = val.replace(/^\s+/, '');
+            if (!val) continue;
+            leadingTrimmed = true;
+          }
+          parts.push(val);
+          collectedLen += val.length;
+        } else if (child.nodeType === 1) {
+          const tag = (child.tagName || '').toUpperCase();
+          if (tag === 'H3' || tag === 'CITE') continue;
+          walk(child);
+        }
+      }
+    }
+
+    walk(root);
+    return parts.join('').trim().substring(0, maxChars);
+  }
+
   // Try multiple selectors — Google changes DOM structure frequently
   const results = [];
+  const seen = new Set();
 
   // Strategy 1: h3 elements with parent anchor (most reliable)
   const headings = doc.querySelectorAll('h3');
-  headings.forEach(h3 => {
+  for (const h3 of headings) {
+    if (results.length >= num) break;
     const anchor = h3.closest('a') || h3.parentElement?.querySelector('a[href]');
-    if (!anchor) return;
+    if (!anchor) continue;
     const link = anchor.getAttribute('href');
-    if (!link || link.startsWith('/search') || link.startsWith('#')) return;
+    if (!link || link.startsWith('/search') || link.startsWith('#')) continue;
+
+    const normalizedUrl = link.startsWith('/url?q=')
+      ? decodeURIComponent(link.split('/url?q=')[1].split('&')[0])
+      : link;
+    if (seen.has(normalizedUrl)) continue;
+    seen.add(normalizedUrl);
+
+    const h3RawText = h3.textContent || '';
+    const h3Title = h3RawText.trim();
 
     // Find snippet: walk up to the result container and grab text
     let snippet = '';
@@ -129,16 +174,10 @@ async function(args) {
       if (!container) break;
       // Check if this container has enough text content beyond the heading
       const allText = container.textContent || '';
-      if (allText.length > h3.textContent.length + 50) {
-        // Extract text excluding the heading
-        const clone = container.cloneNode(true);
-        const cloneH3 = clone.querySelector('h3');
-        if (cloneH3) cloneH3.remove();
-        // Remove cite/url elements
-        clone.querySelectorAll('cite').forEach(c => c.remove());
-        const remaining = clone.textContent.trim();
+      if (allText.length > h3RawText.length + 50) {
+        const remaining = extractTextExcludingHeadingAndCite(container, 300);
         if (remaining.length > 30) {
-          snippet = remaining.substring(0, 300);
+          snippet = remaining;
           break;
         }
       }
@@ -151,7 +190,7 @@ async function(args) {
         const spans = parent.querySelectorAll('span');
         for (const sp of spans) {
           const txt = sp.textContent.trim();
-          if (txt.length > 40 && txt !== h3.textContent.trim()) {
+          if (txt.length > 40 && txt !== h3Title) {
             snippet = txt;
             break;
           }
@@ -160,21 +199,13 @@ async function(args) {
     }
 
     results.push({
-      title: h3.textContent.trim(),
-      url: link.startsWith('/url?q=') ? decodeURIComponent(link.split('/url?q=')[1].split('&')[0]) : link,
+      title: h3Title,
+      url: normalizedUrl,
       snippet: snippet
     });
-  });
+  }
 
-  // Deduplicate by URL
-  const seen = new Set();
-  const unique = results.filter(r => {
-    if (seen.has(r.url)) return false;
-    seen.add(r.url);
-    return true;
-  });
-
-  if (unique.length === 0) {
+  if (results.length === 0) {
     const titleText = (doc.title || '').trim();
     const bodyText = getVisibleBodyText(doc);
     const combined = titleText + ' ' + bodyText;
@@ -196,5 +227,5 @@ async function(args) {
     }
   }
 
-  return {query: args.query, count: unique.length, results: unique};
+  return {query: args.query, count: results.length, results};
 }

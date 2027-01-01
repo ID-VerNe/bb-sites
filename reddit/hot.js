@@ -17,11 +17,11 @@
 async function(args) {
   const parsedCount = parseInt(args.count, 10);
   const count = Math.min(Math.max(Number.isFinite(parsedCount) ? parsedCount : 25, 1), 100);
-  const rawSub = args.subreddit !== undefined && args.subreddit !== null ? String(args.subreddit).trim() : '';
-  const sub = rawSub ? rawSub.replace(/^\/?(r\/)?/i, '').replace(/\/+$/, '') : '';
-  if (rawSub && !/^[A-Za-z0-9_]+$/.test(sub)) {
+  const subCheck = redditValidateSubreddit(args.subreddit, {allowPrefix: true});
+  if (!subCheck.ok) {
     return {error: 'Invalid subreddit name', hint: 'Subreddit must match ^[A-Za-z0-9_]+$ (optional r/ prefix)'};
   }
+  const sub = subCheck.subreddit;
 
   // Reddit 的列表 .json 端点（/hot.json、/search.json）对浏览器会话一律 403（#114），
   // 这里改走 old.reddit.com 的 HTML 列表页，字段从 .thing 的 data-* 属性上读。
@@ -75,8 +75,8 @@ async function(args) {
       num_comments: Number.isFinite(comments) ? comments : 0,
       created_utc: Number.isFinite(ts) ? Math.floor(ts / 1000) : null,
       // self 帖的 data-url 是站内相对路径（/r/...），旧 JSON 端点给的是绝对 URL，这里补齐保持一致
-      url: rawUrl ? (rawUrl.startsWith('/') ? 'https://www.reddit.com' + rawUrl : rawUrl) : null,
-      permalink: permalink ? 'https://www.reddit.com' + permalink : null,
+      url: rawUrl ? (rawUrl.startsWith('/') ? redditPermalinkUrl(rawUrl) : rawUrl) : null,
+      permalink: permalink ? redditPermalinkUrl(permalink) : null,
       // 列表页不内联 self post 正文，预览留空（正文请走 reddit/thread）
       selftext_preview: '',
       is_self: domain.startsWith('self.'),

@@ -16,11 +16,32 @@ async function(args) {
   // Strategy: extract the current-user-id from Reddit page markup, resolve username, then fetch full profile.
 
   // 1. Extract t2_XXXXX user ID from the current Reddit page markup
-  const html = document.documentElement.outerHTML;
-  const idMatch = html.match(/current-user-id="(t2_[a-z0-9]+)"/) ||
-    html.match(/user-id="(t2_[a-z0-9]+)"/);
-  if (!idMatch) return {error: 'Not logged in', hint: 'Not logged in? Open reddit.com and log in.'};
-  const userId = idMatch[1];
+  const userIdRe = /^t2_[a-z0-9]+$/;
+  let userId = null;
+  if (typeof document.querySelector === 'function') {
+    const currentEl = document.querySelector('[current-user-id]');
+    const currentVal = currentEl && typeof currentEl.getAttribute === 'function'
+      ? currentEl.getAttribute('current-user-id')
+      : null;
+    if (currentVal && userIdRe.test(currentVal)) {
+      userId = currentVal;
+    } else {
+      const userEl = document.querySelector('[user-id]');
+      const userVal = userEl && typeof userEl.getAttribute === 'function'
+        ? userEl.getAttribute('user-id')
+        : null;
+      if (userVal && userIdRe.test(userVal)) {
+        userId = userVal;
+      }
+    }
+  }
+  if (!userId) {
+    const html = document.documentElement.outerHTML;
+    const idMatch = html.match(/current-user-id="(t2_[a-z0-9]+)"/) ||
+      html.match(/user-id="(t2_[a-z0-9]+)"/);
+    if (idMatch) userId = idMatch[1];
+  }
+  if (!userId) return {error: 'Not logged in', hint: 'Not logged in? Open reddit.com and log in.'};
 
   // 2. Resolve username via user_data_by_account_ids
   const idResp = await fetch('/api/user_data_by_account_ids.json?ids=' + userId, {credentials: 'include'});

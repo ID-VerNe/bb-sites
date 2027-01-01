@@ -15,9 +15,9 @@
 */
 
 async function(args) {
-  if (!args.id) return {error: 'Missing argument: id', hint: 'Use investing/search to find the numeric instrument ID, e.g. 6408'};
-  const id = String(args.id).trim();
-  if (!/^\d+$/.test(id)) return {error: 'Invalid argument: id must be a numeric instrument ID', hint: 'Use investing/search to find the numeric ID, e.g. 6408'};
+  const idCheck = investingRequireNumericId(args.id);
+  if (!idCheck.ok) return idCheck.error;
+  const id = idCheck.id;
 
   const intervalMap = {
     '1m': 'PT1M', '5m': 'PT5M', '15m': 'PT15M', '30m': 'PT30M',
@@ -30,12 +30,9 @@ async function(args) {
   const url = 'https://api.investing.com/api/financialdata/' + encodeURIComponent(id) +
     '/historical/chart/?' + params.toString();
 
-  const res = await investingFetchJson(url, undefined, 'chart');
-  if (!res.ok) return {error: res.error, hint: res.hint};
-
-  const data = res.data || {};
-  const apiError = investingApiErrors(data);
-  if (apiError) return {error: apiError};
+  const res = await investingFetchApi(url, undefined, 'chart');
+  if (!res.ok) return res.error;
+  const data = res.data;
 
   const rows = Array.isArray(data.data) ? data.data : [];
   return {
