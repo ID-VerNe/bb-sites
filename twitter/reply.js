@@ -4,7 +4,7 @@
   "description": "回复推文 (Reply to a tweet: id, text, url, in_reply_to)",
   "domain": "x.com",
   "args": {
-    "tweet_id": {"required": true, "description": "Tweet ID to reply to (numeric ID or x.com/twitter.com status URL)"},
+    "tweet_id": {"required": true, "description": "Tweet ID to reply to (numeric ID or x.com/twitter.com status URL)", "pattern": "^(?:\\d+|https?://(?:www\\.|mobile\\.)?(?:x|twitter)\\.com/(?:[A-Za-z0-9_]{1,15}|i/web)/status/\\d+(?:[/?#][^\\s]*)?)$"},
     "text": {"required": true, "description": "Reply text"}
   },
   "capabilities": ["network"],
@@ -14,10 +14,11 @@
 */
 
 async function(args) {
-  if (!args.tweet_id) return {error: 'Missing argument: tweet_id', hint: 'Provide a numeric tweet ID or an x.com status URL'};
-  if (!args.text) return {error: 'Missing argument: text', hint: 'Provide the reply text'};
+  const rawTweetId = args.tweet_id !== undefined && args.tweet_id !== null ? String(args.tweet_id).trim() : '';
+  if (!rawTweetId) return {error: 'Missing argument: tweet_id', hint: 'Provide a numeric tweet ID or an x.com status URL'};
+  const replyText = args.text !== undefined && args.text !== null ? String(args.text).trim() : '';
+  if (!replyText) return {error: 'Missing argument: text', hint: 'Provide the reply text'};
 
-  const rawTweetId = String(args.tweet_id).trim();
   let tweetId = null;
   if (/^\d+$/.test(rawTweetId)) {
     tweetId = rawTweetId;
@@ -40,7 +41,6 @@ async function(args) {
   });
   if (auth.error) return auth.error;
 
-  const replyText = String(args.text);
   const body = {
     variables: {
       tweet_text: replyText,

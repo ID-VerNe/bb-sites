@@ -550,7 +550,9 @@ async function postTwitterGraphQLMutation(options) {
       ok: false,
       error: {
         error: 'Network error: ' + ((e && e.message) || String(e)),
-        hint: options.networkErrorHint || 'Check network/proxy and retry'
+        hint: options.networkErrorHint || 'Check network/proxy and retry',
+        retrySafe: false,
+        ambiguousWrite: true
       }
     };
   }
@@ -570,14 +572,24 @@ async function postTwitterGraphQLMutation(options) {
   } catch (e) {
     return {
       ok: false,
-      error: {error: 'Failed to read response body', hint: options.readErrorHint || 'Retry'}
+      error: {
+        error: 'Failed to read response body',
+        hint: options.readErrorHint || 'Retry',
+        retrySafe: false,
+        ambiguousWrite: true
+      }
     };
   }
   const trimmed = typeof text === 'string' ? text.trim() : '';
   if (!trimmed) {
     return {
       ok: false,
-      error: {error: 'Empty response body', hint: options.readErrorHint || 'Retry'}
+      error: {
+        error: 'Empty response body',
+        hint: options.readErrorHint || 'Retry',
+        retrySafe: false,
+        ambiguousWrite: true
+      }
     };
   }
   if (trimmed.charAt(0) === '<') {
@@ -585,7 +597,9 @@ async function postTwitterGraphQLMutation(options) {
       ok: false,
       error: {
         error: 'Unexpected HTML response (possible challenge page)',
-        hint: options.challengeHint || 'Open https://x.com in the browser tab, complete any verification, then retry'
+        hint: options.challengeHint || 'Open https://x.com in the browser tab, complete any verification, then retry',
+        retrySafe: false,
+        ambiguousWrite: true
       }
     };
   }
@@ -594,7 +608,12 @@ async function postTwitterGraphQLMutation(options) {
   } catch (e) {
     return {
       ok: false,
-      error: {error: 'Invalid JSON response', hint: options.invalidJsonHint || 'Check the x.com timeline before retrying'}
+      error: {
+        error: 'Invalid JSON response',
+        hint: options.invalidJsonHint || 'Check the x.com timeline before retrying',
+        retrySafe: false,
+        ambiguousWrite: true
+      }
     };
   }
 }

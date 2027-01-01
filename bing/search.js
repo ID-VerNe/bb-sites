@@ -95,9 +95,24 @@ async function(args) {
     results.push({title, url: href, snippet: snippet.trim()});
   });
 
+  function getVisibleBodyText(doc) {
+    const body = doc && doc.body;
+    if (!body) return '';
+    if (typeof body.cloneNode === 'function') {
+      const clone = body.cloneNode(true);
+      if (clone && typeof clone.querySelectorAll === 'function') {
+        clone.querySelectorAll('script, style, noscript').forEach(el => {
+          if (typeof el.remove === 'function') el.remove();
+        });
+      }
+      return String(clone?.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+    return String(body.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
   if (results.length === 0) {
     const titleText = (doc.title || '').trim();
-    const bodyText = doc.body?.textContent || '';
+    const bodyText = getVisibleBodyText(doc);
     const hasCaptchaEl = Boolean(doc.querySelector && doc.querySelector('#b_captcha, .b_captcha, #captcha-form, .g-recaptcha, #cf-challenge-running, #challenge-form, .cf-turnstile, iframe[src*="captcha"]'));
     if (hasCaptchaEl || /solve the puzzle|one last step|unusual traffic|verify you are human|are you a robot|just a moment\.\.\.|attention required! \| cloudflare|请完成人机验证|安全验证/i.test(titleText + ' ' + bodyText)) {
       return {

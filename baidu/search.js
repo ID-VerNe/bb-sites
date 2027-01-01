@@ -119,9 +119,24 @@ async function(args) {
     });
   });
 
+  function getVisibleBodyText(doc) {
+    const body = doc && doc.body;
+    if (!body) return '';
+    if (typeof body.cloneNode === 'function') {
+      const clone = body.cloneNode(true);
+      if (clone && typeof clone.querySelectorAll === 'function') {
+        clone.querySelectorAll('script, style, noscript').forEach(el => {
+          if (typeof el.remove === 'function') el.remove();
+        });
+      }
+      return String(clone?.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+    return String(body.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
   if (results.length === 0) {
     const titleText = (doc.title || '').trim();
-    const bodyText = doc.body?.textContent || '';
+    const bodyText = getVisibleBodyText(doc);
     const combined = titleText + ' ' + bodyText;
     const hasCaptchaEl = Boolean(doc.querySelector && doc.querySelector('#vcode-body, .pass-vcode, .vcode-spin-img, #captcha-form, .g-recaptcha, #cf-challenge-running, #challenge-form, .cf-turnstile, iframe[src*="captcha"]'));
     if (hasCaptchaEl || /百度安全验证|安全验证|请完成安全验证|请输入验证码|wappass\.baidu\.com|verify you are human|just a moment\.\.\.|attention required! \| cloudflare/i.test(combined)) {

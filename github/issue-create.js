@@ -10,17 +10,18 @@
   },
   "capabilities": ["network"],
   "readOnly": false,
-  "example": "bb-browser site github/issue-create ID-VerNe/bb-sites --title \"[reddit/me] returns empty\" --body \"Description here\""
+  "example": "bb-browser site github/issue-create ID-VerNe/bb-browser --title \"[reddit/me] returns empty\" --body \"Description here\""
 }
 */
 
 async function(args) {
   const parsed = parseGitHubRepo(args.repo);
   if (parsed.error) return parsed;
-  if (!args.title) return {error: 'Missing argument: title'};
+  const title = args.title !== undefined && args.title !== null ? String(args.title).trim() : '';
+  if (!title) return {error: 'Missing argument: title'};
 
   const resp = await githubApiRequest('POST', parsed.apiUrl('/issues'), {
-    title: args.title,
+    title: title,
     body: args.body || ''
   });
   const apiErr = mapGitHubApiError(resp, args.repo);

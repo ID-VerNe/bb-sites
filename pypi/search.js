@@ -95,9 +95,24 @@ async function(args) {
     });
   });
 
+  function getVisibleBodyText(doc) {
+    const body = doc && doc.body;
+    if (!body) return '';
+    if (typeof body.cloneNode === 'function') {
+      const clone = body.cloneNode(true);
+      if (clone && typeof clone.querySelectorAll === 'function') {
+        clone.querySelectorAll('script, style, noscript').forEach(el => {
+          if (typeof el.remove === 'function') el.remove();
+        });
+      }
+      return String(clone?.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+    return String(body.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
   if (packages.length === 0) {
     const titleText = (doc.title || '').trim();
-    const bodyText = doc.body?.textContent || '';
+    const bodyText = getVisibleBodyText(doc);
     const combined = titleText + ' ' + bodyText;
     const hasChallengeEl = Boolean(doc.querySelector && doc.querySelector('#cf-challenge-running, #challenge-form, .cf-turnstile, iframe[src*="challenges.cloudflare.com"], iframe[src*="captcha"], #captcha-form, .g-recaptcha'));
     if (hasChallengeEl || /client challenge|just a moment\.\.\.|attention required! \| cloudflare|checking your browser|verify you are human|bot protection|javascript is required to continue|access denied/i.test(combined)) {

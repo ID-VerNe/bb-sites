@@ -77,11 +77,26 @@ async function(args) {
     results.push({title, url: href, snippet});
   });
 
+  function getVisibleBodyText(doc) {
+    const body = doc && doc.body;
+    if (!body) return '';
+    if (typeof body.cloneNode === 'function') {
+      const clone = body.cloneNode(true);
+      if (clone && typeof clone.querySelectorAll === 'function') {
+        clone.querySelectorAll('script, style, noscript').forEach(el => {
+          if (typeof el.remove === 'function') el.remove();
+        });
+      }
+      return String(clone?.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+    return String(body.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
   if (results.length === 0) {
     const titleText = (doc.title || '').trim();
-    const bodyText = doc.body?.textContent || '';
+    const bodyText = getVisibleBodyText(doc);
     const hasChallengeEl = Boolean(doc.querySelector && doc.querySelector('#challenge-form, .anomaly-modal, form[action*="anomaly"], #captcha-form, .g-recaptcha, #cf-challenge-running, .cf-turnstile, iframe[src*="captcha"]'));
-    if (resp.status === 202 || hasChallengeEl || /bots use duckduckgo too|unfortunately, bots use duckduckgo|select all squares containing|complete the following challenge|verify you are human|just a moment\.\.\.|attention required! \| cloudflare|anomaly-modal/i.test(titleText + ' ' + bodyText + ' ' + html)) {
+    if (resp.status === 202 || hasChallengeEl || /bots use duckduckgo too|unfortunately, bots use duckduckgo|select all squares containing|complete the following challenge|verify you are human|just a moment\.\.\.|attention required! \| cloudflare|anomaly-modal/i.test(titleText + ' ' + bodyText)) {
       return {
         error: 'DuckDuckGo anti-bot / CAPTCHA challenge detected',
         hint: 'Open DuckDuckGo in the browser and complete the verification, then retry: ' + openAction,

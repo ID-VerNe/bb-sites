@@ -22,8 +22,25 @@ async function(args) {
   const num = Math.min(Math.max(Number.isFinite(parsedNum) ? parsedNum : 10, 1), 100);
 
   const openAction = 'bb-browser open https://www.google.com';
+  function isGoogleHost(host) {
+    return /(?:^|\.)google\.(?:com|cat|[a-z]{2}|(?:co|com)\.[a-z]{2})$/i.test(host);
+  }
+  function getVisibleBodyText(doc) {
+    const body = doc && doc.body;
+    if (!body) return '';
+    if (typeof body.cloneNode === 'function') {
+      const clone = body.cloneNode(true);
+      if (clone && typeof clone.querySelectorAll === 'function') {
+        clone.querySelectorAll('script, style, noscript').forEach(el => {
+          if (typeof el.remove === 'function') el.remove();
+        });
+      }
+      return String(clone?.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+    return String(body.textContent || '').replace(/\s+/g, ' ').trim();
+  }
   const currentHost = typeof location !== 'undefined' && location && location.hostname ? location.hostname.toLowerCase() : '';
-  if (currentHost && (/^(accounts|consent)\./i.test(currentHost) || !/(^|\.)google\.[a-z.]+$/i.test(currentHost))) {
+  if (currentHost && (/^(accounts|consent|sorry)\./i.test(currentHost) || !isGoogleHost(currentHost))) {
     return {
       error: 'Unexpected Google tab origin: ' + currentHost,
       hint: 'Open Google in the browser and complete any sign-in or consent prompt, then retry: ' + openAction,
@@ -73,7 +90,7 @@ async function(args) {
           action: openAction
         };
       }
-      if (!/(^|\.)google\.[a-z.]+$/i.test(host)) {
+      if (!isGoogleHost(host)) {
         return {
           error: 'Redirected to unexpected host: ' + host,
           hint: 'Open Google in the browser and retry: ' + openAction,
@@ -159,7 +176,7 @@ async function(args) {
 
   if (unique.length === 0) {
     const titleText = (doc.title || '').trim();
-    const bodyText = doc.body?.textContent || '';
+    const bodyText = getVisibleBodyText(doc);
     const combined = titleText + ' ' + bodyText;
     const hasConsentEl = Boolean(doc.querySelector && doc.querySelector('form[action*="consent.google"]'));
     if (hasConsentEl || /before you continue to google/i.test(combined)) {

@@ -17,7 +17,8 @@
 async function(args) {
   if (!args.pk) return {error: 'Missing argument: pk', hint: '请提供帖子 pk ID'};
   if (!/^\d+$/.test(String(args.pk))) return {error: 'Invalid argument: pk', hint: '帖子 pk ID 必须为纯数字'};
-  if (!args.text) return {error: 'Missing argument: text', hint: '请提供评论内容'};
+  var text = args.text !== undefined && args.text !== null ? String(args.text).trim() : '';
+  if (!text) return {error: 'Missing argument: text', hint: '请提供评论内容'};
 
   var auth = getInstagramAuth({
     missingCookieHint: '请先登录 Instagram',
@@ -26,7 +27,7 @@ async function(args) {
   if (auth.error) return auth.error;
 
   var body = new URLSearchParams();
-  body.append('comment_text', args.text);
+  body.append('comment_text', text);
 
   var resp = await fetch('/api/v1/web/comments/' + encodeURIComponent(args.pk) + '/add/', {
     method: 'POST',
@@ -37,5 +38,5 @@ async function(args) {
 
   if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: '评论失败，可能帖子已关闭评论'};
   var d = await resp.json();
-  return {pk: args.pk, status: d.status, comment_id: d.pk || d.id || null, text: args.text};
+  return {pk: args.pk, status: d.status, comment_id: d.pk || d.id || null, text: text};
 }
