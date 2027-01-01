@@ -107,9 +107,24 @@ async function(args) {
     });
   });
 
+  function getVisibleBodyText(doc) {
+    var body = doc && doc.body;
+    if (!body) return '';
+    if (typeof body.cloneNode === 'function') {
+      var clone = body.cloneNode(true);
+      if (clone && typeof clone.querySelectorAll === 'function') {
+        clone.querySelectorAll('script, style, noscript').forEach(function(el) {
+          if (typeof el.remove === 'function') el.remove();
+        });
+      }
+      return String((clone && clone.textContent) || '').replace(/\s+/g, ' ').trim();
+    }
+    return String(body.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
   if (items.length === 0) {
     var titleText = (doc.title || '').trim();
-    var bodyText = doc.body?.textContent || '';
+    var bodyText = getVisibleBodyText(doc);
     var combined = titleText + ' ' + bodyText;
     var hasCaptchaEl = Boolean(doc.querySelector && doc.querySelector('#captcha_image, input[name="captcha-solution"], form[action*="/misc/sorry"], #captcha-form, .g-recaptcha, #cf-challenge-running, #challenge-form, .cf-turnstile, iframe[src*="captcha"]'));
     if (hasCaptchaEl || /禁止访问|异常请求|检测到有异常请求|sec\.douban\.com|请输入验证码|verify you are human|just a moment\.\.\.|attention required! \| cloudflare/i.test(combined)) {

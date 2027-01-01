@@ -19,12 +19,14 @@
 async function(args) {
   const parsed = parseGitHubRepo(args.repo);
   if (parsed.error) return parsed;
-  if (!args.title) return {error: 'Missing argument: title'};
-  if (!args.head) return {error: 'Missing argument: head', hint: 'Provide source branch as "user:branch" or "branch"'};
+  const title = args.title !== undefined && args.title !== null ? String(args.title).trim() : '';
+  if (!title) return {error: 'Missing argument: title'};
+  const head = args.head !== undefined && args.head !== null ? String(args.head).trim() : '';
+  if (!head) return {error: 'Missing argument: head', hint: 'Provide source branch as "user:branch" or "branch"'};
 
   const resp = await githubApiRequest('POST', parsed.apiUrl('/pulls'), {
-    title: args.title,
-    head: args.head,
+    title: title,
+    head: head,
     base: args.base || 'main',
     body: args.body || ''
   });

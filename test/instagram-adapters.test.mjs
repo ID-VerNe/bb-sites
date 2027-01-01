@@ -123,6 +123,7 @@ test("instagram/comment validates args, handles missing cookie/HTTP error, and p
   assert.deepEqual(plain(await noCookie({})), { error: "Missing argument: pk", hint: "请提供帖子 pk ID" });
   assert.deepEqual(plain(await noCookie({ pk: "abc", text: "hi" })), { error: "Invalid argument: pk", hint: "帖子 pk ID 必须为纯数字" });
   assert.deepEqual(plain(await noCookie({ pk: "123" })), { error: "Missing argument: text", hint: "请提供评论内容" });
+  assert.deepEqual(plain(await noCookie({ pk: "123", text: "   \t\n " })), { error: "Missing argument: text", hint: "请提供评论内容" });
   assert.deepEqual(plain(await noCookie({ pk: "123", text: "hi" })), {
     error: "Not logged in",
     hint: "请先登录 Instagram",
@@ -607,9 +608,19 @@ test("instagram/thread uses RelayModern helper with fallback docId and X-FB-Frie
 });
 
 test("instagram/send-message keeps 936619743392459 on REST calls and 1217981644879628 on GraphQL mutation", async () => {
+  const sendMsgSrc = await readInstagramFile("send-message.js");
+  const { meta: sendMsgMeta } = parseMetaAndBody(sendMsgSrc, "instagram/send-message.js");
+  assert.equal(sendMsgMeta.args.thread_id.pattern, "^\\d+$");
+  const threadIdRe = new RegExp(sendMsgMeta.args.thread_id.pattern);
+  assert.equal(threadIdRe.test("70223396376"), true);
+  assert.equal(threadIdRe.test("abc"), false);
+  assert.equal(threadIdRe.test("../evil"), false);
+
   const { adapter: noCookie } = await loadInstagramAdapter("send-message", { cookie: "" });
   assert.deepEqual(plain(await noCookie({})), { error: "Missing argument: text", hint: "请提供消息内容" });
+  assert.deepEqual(plain(await noCookie({ text: "   \t\n ", thread_id: "123" })), { error: "Missing argument: text", hint: "请提供消息内容" });
   assert.deepEqual(plain(await noCookie({ text: "hi" })), { error: "Missing argument: thread_id", hint: "请提供对话 ID 或用户 pk ID" });
+  assert.deepEqual(plain(await noCookie({ text: "hi", thread_id: "   " })), { error: "Missing argument: thread_id", hint: "请提供对话 ID 或用户 pk ID" });
   assert.deepEqual(plain(await noCookie({ text: "hi", thread_id: "123" })), {
     error: "Not logged in",
     hint: "请先登录 Instagram",

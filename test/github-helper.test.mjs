@@ -176,3 +176,26 @@ test("mapGitHubApiError handles 401, 403, 404, 422, minimal mode, and fallback s
     assert.deepEqual(plain(await issues({ repo: "ID-VerNe/bb-browser" })), { error: "HTTP 403" });
   }
 });
+
+test("github/issue-create.js and github/pr-create.js trim required text fields and issue-create example targets bb-browser", async () => {
+  const issueCreateSrc = await readFile(new URL("../github/issue-create.js", import.meta.url), "utf8");
+  const issueCreateMeta = JSON.parse(issueCreateSrc.match(/\/\*\s*@meta\s*([\s\S]*?)\*\//)[1]);
+  assert.match(issueCreateMeta.example, /\bID-VerNe\/bb-browser\b/);
+  assert.doesNotMatch(issueCreateMeta.example, /\bID-VerNe\/bb-sites\b/);
+
+  const { MockXHR, calls } = createMockXhr(() => ({ status: 201, body: {} }));
+  const issueCreate = await loadAdapter("github/issue-create.js", { globals: { XMLHttpRequest: MockXHR } });
+  assert.deepEqual(plain(await issueCreate({ repo: "ID-VerNe/bb-browser", title: "   \t\n " })), {
+    error: "Missing argument: title"
+  });
+
+  const prCreate = await loadAdapter("github/pr-create.js", { globals: { XMLHttpRequest: MockXHR } });
+  assert.deepEqual(plain(await prCreate({ repo: "ID-VerNe/bb-sites", title: "   ", head: "feat" })), {
+    error: "Missing argument: title"
+  });
+  assert.deepEqual(plain(await prCreate({ repo: "ID-VerNe/bb-sites", title: "PR title", head: "  \n " })), {
+    error: "Missing argument: head",
+    hint: 'Provide source branch as "user:branch" or "branch"'
+  });
+  assert.equal(calls.length, 0);
+});

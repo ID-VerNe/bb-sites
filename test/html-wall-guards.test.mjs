@@ -5,22 +5,67 @@ import { join } from "node:path";
 import { loadAdapterSync, REPO_ROOT } from "../scripts/vm-test-harness.mjs";
 
 function createMockDomParser(docOverrides = {}) {
+  function extractBodyHtml(html) {
+    const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+    return bodyMatch ? bodyMatch[1] : html;
+  }
+
+  function htmlToTextContent(rawHtml) {
+    return rawHtml
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function createBodyNode(initialHtml, { allowClone = true } = {}) {
+    let currentHtml = initialHtml;
+    const node = {
+      get textContent() {
+        return docOverrides.bodyText ?? htmlToTextContent(currentHtml);
+      },
+      querySelectorAll(selector) {
+        const tags = selector
+          .split(",")
+          .map((part) => part.trim().toLowerCase())
+          .filter(Boolean);
+        const matches = [];
+        for (const tag of tags) {
+          const re = new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}>`, "gi");
+          if (re.test(currentHtml)) {
+            matches.push({
+              tagName: tag.toUpperCase(),
+              remove() {
+                currentHtml = currentHtml.replace(
+                  new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}>`, "gi"),
+                  " ",
+                );
+              },
+            });
+          }
+        }
+        return matches;
+      },
+    };
+    if (allowClone) {
+      node.cloneNode = (deep) => {
+        if (!deep) return createBodyNode("", { allowClone: true });
+        return createBodyNode(currentHtml, { allowClone: true });
+      };
+    }
+    return node;
+  }
+
   return class MockDOMParser {
     parseFromString(html) {
       const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
       const title = docOverrides.title ?? (titleMatch ? titleMatch[1].trim() : "");
-      const bodyText =
-        docOverrides.bodyText ??
-        html
-          .replace(/<script[\s\S]*?<\/script>/gi, " ")
-          .replace(/<style[\s\S]*?<\/style>/gi, " ")
-          .replace(/<[^>]+>/g, " ")
-          .replace(/\s+/g, " ")
-          .trim();
+      const body = createBodyNode(extractBodyHtml(html), {
+        allowClone: !docOverrides.disableCloneNode,
+      });
       const selectors = new Set(docOverrides.matchedSelectors || []);
-      return {
+      const doc = {
         title,
-        body: { textContent: bodyText },
+        body,
         querySelector(sel) {
           for (const part of sel.split(",").map((s) => s.trim())) {
             if (selectors.has(part)) return { textContent: "" };
@@ -31,6 +76,10 @@ function createMockDomParser(docOverrides = {}) {
           return [];
         },
       };
+      if (typeof docOverrides.onDocCreated === "function") {
+        docOverrides.onDocCreated(doc);
+      }
+      return doc;
     }
   };
 }
@@ -334,6 +383,58 @@ for (const spec of ADAPTER_SPECS) {
     assert.deepEqual([...res[spec.emptyCollectionKey]], [], `${spec.file}: expected empty ${spec.emptyCollectionKey}`);
   });
 
+  test(`${spec.file}: ignores wall strings inside script/style/noscript without mutating doc.body`, async () => {
+    const injectedNonVisible = [
+      "<script>const msg = 'Just a moment... verify you are human Before you continue to Google 百度安全验证 bots use duckduckgo too anomaly-modal 禁止访问 安全验证 Client Challenge Sign in to your BBC account reCAPTCHA solve the puzzle';</script>",
+      "<style>/* Attention Required! | Cloudflare 请先登录 登录豆瓣 */ .anomaly-modal { display: none; }</style>",
+      "<noscript>JavaScript is required to continue. Verify you are human. Access Denied.</noscript>",
+    ].join("");
+    const htmlWithNonVisibleWall = spec.emptyHtml.replace(/<\/body>/i, `${injectedNonVisible}</body>`);
+
+    let capturedDoc = null;
+    let bodyTextBefore = "";
+    const fn = loadAdapter(spec.file, {
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        url: spec.normalUrl,
+        text: async () => htmlWithNonVisibleWall,
+      }),
+      docOverrides: {
+        onDocCreated(doc) {
+          capturedDoc = doc;
+          bodyTextBefore = doc.body.textContent;
+        },
+      },
+    });
+    const res = await fn(spec.args);
+    assert.equal(res.error, undefined, `${spec.file}: non-visible script/style/noscript text must not trigger false-positive wall`);
+    assert.equal(res.count, 0, `${spec.file}: expected count 0`);
+    assert.deepEqual([...res[spec.emptyCollectionKey]], [], `${spec.file}: expected empty ${spec.emptyCollectionKey}`);
+    assert.ok(capturedDoc, `${spec.file}: expected DOMParser to create a document`);
+    assert.equal(
+      capturedDoc.body.textContent,
+      bodyTextBefore,
+      `${spec.file}: wall guard must not mutate doc.body in place`,
+    );
+    assert.match(capturedDoc.body.textContent, /Just a moment\.\.\./, "original doc.body must retain its raw script text");
+  });
+
+  test(`${spec.file}: falls back safely when doc.body.cloneNode is absent`, async () => {
+    const fn = loadAdapter(spec.file, {
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        url: spec.normalUrl,
+        text: async () => spec.emptyHtml,
+      }),
+      docOverrides: { disableCloneNode: true },
+    });
+    const res = await fn(spec.args);
+    assert.equal(res.error, undefined, `${spec.file}: fallback without cloneNode must not error on empty page`);
+    assert.equal(res.count, 0);
+  });
+
   test(`${spec.file}: respects optional __bbCheckHtmlResponse hook when injected`, async () => {
     const injectedError = {
       error: "Injected runtime wall",
@@ -359,8 +460,25 @@ test("relative-fetch HTML adapters reject wrong-origin tabs without calling fetc
     {
       file: "google/search.js",
       args: { query: "test" },
-      badHosts: ["accounts.google.com", "consent.google.com", "evil.example"],
-      goodHosts: ["www.google.com", "www.google.co.jp", "www.google.co.uk"],
+      badHosts: [
+        "accounts.google.com",
+        "consent.google.com",
+        "sorry.google.com",
+        "google.evil.com",
+        "sub.google.attacker.org",
+        "www.google.com.evil.com",
+        "evilgoogle.com",
+        "evil.example",
+      ],
+      goodHosts: [
+        "www.google.com",
+        "google.com",
+        "www.google.co.jp",
+        "www.google.com.hk",
+        "www.google.co.uk",
+        "www.google.de",
+        "www.google.cat",
+      ],
       actionPrefix: "bb-browser open https://www.google.com",
     },
     {
@@ -466,4 +584,33 @@ test("bbc/news.js headlines path detects HTTP 200 login wall and returns empty c
   assert.equal(normalRes.error, undefined);
   assert.equal(normalRes.count, 0);
   assert.deepEqual([...normalRes.headlines], []);
+});
+
+test("google/search.js rejects spoofed Google hosts on redirect while allowing regional Google TLDs", async () => {
+  for (const spoofedHost of ["google.evil.com", "sub.google.attacker.org", "www.google.com.evil.com", "sorry.google.com"]) {
+    const fn = loadAdapter("google/search.js", {
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        url: `https://${spoofedHost}/search?q=test`,
+        text: async () => "<html><head><title>Normal</title></head><body>No results</body></html>",
+      }),
+    });
+    const res = await fn({ query: "test" });
+    assertStructuredError(res, "bb-browser open https://www.google.com", `google/search redirect ${spoofedHost}`);
+  }
+
+  for (const regionalHost of ["www.google.com", "www.google.co.jp", "www.google.com.hk", "www.google.cat", "www.google.de"]) {
+    const fn = loadAdapter("google/search.js", {
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        url: `https://${regionalHost}/search?q=test`,
+        text: async () => "<html><head><title>Normal</title></head><body>No results</body></html>",
+      }),
+    });
+    const res = await fn({ query: "test" });
+    assert.equal(res.error, undefined, `google/search should allow regional redirect host ${regionalHost}`);
+    assert.equal(res.count, 0);
+  }
 });

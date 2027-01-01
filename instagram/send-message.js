@@ -6,7 +6,7 @@
   "strictDomain": true,
   "args": {
     "text": {"required": true, "description": "消息内容"},
-    "thread_id": {"required": true, "description": "对话 ID 或用户 pk ID"}
+    "thread_id": {"required": true, "description": "对话 ID 或用户 pk ID", "pattern": "^\\d+$"}
   },
   "capabilities": ["network"],
   "readOnly": false,
@@ -15,8 +15,10 @@
 */
 
 async function(args) {
-  if (!args.text) return {error: 'Missing argument: text', hint: '请提供消息内容'};
-  if (!args.thread_id) return {error: 'Missing argument: thread_id', hint: '请提供对话 ID 或用户 pk ID'};
+  var text = args.text !== undefined && args.text !== null ? String(args.text).trim() : '';
+  if (!text) return {error: 'Missing argument: text', hint: '请提供消息内容'};
+  var inputId = args.thread_id !== undefined && args.thread_id !== null ? String(args.thread_id).trim() : '';
+  if (!inputId) return {error: 'Missing argument: thread_id', hint: '请提供对话 ID 或用户 pk ID'};
 
   var auth = getInstagramAuth({missingCookieHint: '请先登录 Instagram'});
   if (auth.error) return auth.error;
@@ -27,7 +29,6 @@ async function(args) {
   // Resolve thread_v2_id from whatever ID format was provided.
   // Step 1: Check inbox for matching thread_v2_id or user interop_fbid (URL ID)
   var threadIgid = null;
-  var inputId = String(args.thread_id);
 
   var inboxResp = await fetch('/api/v1/direct_v2/inbox/?limit=20', {
     credentials: 'include',
@@ -75,7 +76,7 @@ async function(args) {
     replied_to_item_id: null,
     reply_to_message_id: null,
     sampled: null,
-    text: {sensitive_string_value: args.text},
+    text: {sensitive_string_value: text},
     mentions: [],
     mentioned_user_ids: [],
     commands: null,
@@ -105,6 +106,6 @@ async function(args) {
   return {
     status: 'ok',
     thread_id: threadIgid,
-    text: args.text
+    text: text
   };
 }

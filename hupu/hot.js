@@ -84,9 +84,24 @@ async function(args) {
     };
   }).filter(Boolean);
 
+  function getVisibleBodyText(doc) {
+    const body = doc && doc.body;
+    if (!body) return '';
+    if (typeof body.cloneNode === 'function') {
+      const clone = body.cloneNode(true);
+      if (clone && typeof clone.querySelectorAll === 'function') {
+        clone.querySelectorAll('script, style, noscript').forEach(el => {
+          if (typeof el.remove === 'function') el.remove();
+        });
+      }
+      return String(clone?.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+    return String(body.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
   if (items.length === 0) {
     const titleText = (doc.title || '').trim();
-    const bodyText = doc.body?.textContent || '';
+    const bodyText = getVisibleBodyText(doc);
     const combined = titleText + ' ' + bodyText;
     const hasCaptchaEl = Boolean(doc.querySelector && doc.querySelector('#nc_1_n1z, .nc-container, #captcha-form, .g-recaptcha, #cf-challenge-running, #challenge-form, .cf-turnstile, iframe[src*="captcha"]'));
     if (hasCaptchaEl || /安全验证|人机验证|滑动验证|访问过于频繁|verify you are human|just a moment\.\.\.|attention required! \| cloudflare/i.test(combined)) {

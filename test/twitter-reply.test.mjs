@@ -74,6 +74,28 @@ test("twitter/reply passes @meta checks (readOnly:false, bilingual description) 
   assert.match(meta.description, /\([^)]*[A-Za-z]{2,}[^)]*\)/);
   assert.equal(typeof meta.args.tweet_id, "object");
   assert.equal(meta.args.tweet_id.required, true);
+  assert.equal(typeof meta.args.tweet_id.pattern, "string");
+  const tweetIdRe = new RegExp(meta.args.tweet_id.pattern);
+  for (const valid of [
+    "2032858943874281782",
+    "https://x.com/alice/status/12345?s=20",
+    "https://twitter.com/bob/status/67890/photo/1",
+    "https://www.x.com/i/web/status/24680",
+    "https://mobile.twitter.com/user_1/status/999",
+  ]) {
+    assert.ok(tweetIdRe.test(valid), `pattern should match valid tweet_id: ${valid}`);
+  }
+  for (const invalid of [
+    "abc",
+    "../../etc/passwd",
+    "123&injected=1",
+    "https://evil.com/alice/status/123",
+    "https://x.com.evil.com/alice/status/123",
+    "https://x.com/alice/status/notanumber",
+    "https://x.com/alice/status/",
+  ]) {
+    assert.equal(tweetIdRe.test(invalid), false, `pattern should reject malformed tweet_id: ${invalid}`);
+  }
   assert.equal(meta.args.text.required, true);
   assert.equal(typeof meta.example, "string");
 
@@ -178,10 +200,12 @@ test("twitter/reply prefers a discovered CreateTweet queryId over the fallback",
   assert.equal(seen[0], "/i/api/graphql/DISCOVERED_QID/CreateTweet");
 });
 
-test("twitter/reply rejects missing arguments without calling fetch", async () => {
+test("twitter/reply rejects missing or whitespace-only arguments without calling fetch", async () => {
   const adapter = loadReplyAdapter();
   assert.match((await adapter({})).error, /Missing argument: tweet_id/);
+  assert.match((await adapter({ tweet_id: "   ", text: "hi" })).error, /Missing argument: tweet_id/);
   assert.match((await adapter({ tweet_id: "123" })).error, /Missing argument: text/);
+  assert.match((await adapter({ tweet_id: "123", text: "   \t\n " })).error, /Missing argument: text/);
   assert.match((await adapter({ text: "hi" })).error, /Missing argument: tweet_id/);
 });
 
@@ -242,7 +266,7 @@ test("twitter/reply surfaces non-2xx responses with detail and safe hints", asyn
   assert.match(r429.hint, /rate limited/i);
 });
 
-test("twitter/reply handles network errors, HTML challenge pages, empty bodies and invalid JSON", async () => {
+test("twitter/reply marks post-POST network, read, HTML challenge, empty body and invalid JSON failures as ambiguousWrite/non-retrySafe", async () => {
   const net = loadReplyAdapter({
     fetch: async () => {
       throw new Error("socket hang up");
@@ -251,22 +275,46 @@ test("twitter/reply handles network errors, HTML challenge pages, empty bodies a
   const rNet = await net({ tweet_id: "123", text: "hi" });
   assert.match(rNet.error, /Network error: socket hang up/);
   assert.match(rNet.hint, /may not have been sent/);
+  assert.equal(rNet.retrySafe, false);
+  assert.equal(rNet.ambiguousWrite, true);
+
+  const readFail = loadReplyAdapter({
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      text: async () => {
+        throw new Error("stream aborted");
+      },
+    }),
+  });
+  const rReadFail = await readFail({ tweet_id: "123", text: "hi" });
+  assert.match(rReadFail.error, /Failed to read response body/);
+  assert.equal(rReadFail.retrySafe, false);
+  assert.equal(rReadFail.ambiguousWrite, true);
 
   const html = loadReplyAdapter({
     fetch: async () => jsonResponse("<html><body>Just a moment...</body></html>", { ok: true, status: 200 }),
   });
   const rHtml = await html({ tweet_id: "123", text: "hi" });
   assert.match(rHtml.error, /HTML response/);
+  assert.equal(rHtml.retrySafe, false);
+  assert.equal(rHtml.ambiguousWrite, true);
 
   const empty = loadReplyAdapter({
     fetch: async () => jsonResponse("   ", { ok: true, status: 200 }),
   });
-  assert.match((await empty({ tweet_id: "123", text: "hi" })).error, /Empty response body/);
+  const rEmpty = await empty({ tweet_id: "123", text: "hi" });
+  assert.match(rEmpty.error, /Empty response body/);
+  assert.equal(rEmpty.retrySafe, false);
+  assert.equal(rEmpty.ambiguousWrite, true);
 
   const badJson = loadReplyAdapter({
     fetch: async () => jsonResponse("{not-json", { ok: true, status: 200 }),
   });
-  assert.match((await badJson({ tweet_id: "123", text: "hi" })).error, /Invalid JSON response/);
+  const rBadJson = await badJson({ tweet_id: "123", text: "hi" });
+  assert.match(rBadJson.error, /Invalid JSON response/);
+  assert.equal(rBadJson.retrySafe, false);
+  assert.equal(rBadJson.ambiguousWrite, true);
 });
 
 test("twitter/reply reports GraphQL errors and missing created tweet payloads as failures", async () => {
