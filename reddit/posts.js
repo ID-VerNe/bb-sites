@@ -18,7 +18,7 @@ async function(args) {
   let username = args.username !== undefined && args.username !== null && args.username !== ''
     ? String(args.username).trim()
     : '';
-  if (username && !/^[A-Za-z0-9_-]+$/.test(username)) {
+  if (username && !redditValidateUsername(username).ok) {
     return {
       error: 'Invalid username',
       hint: 'Reddit username must match ^[A-Za-z0-9_-]+$'
@@ -54,13 +54,14 @@ async function(args) {
         hint: '请在 reddit.com 登录后重试，或显式传入用户名：bb-browser site reddit/posts <username>'
       };
     }
-    username = String(username).trim();
-    if (!/^[A-Za-z0-9_-]+$/.test(username)) {
+    const checked = redditValidateUsername(username);
+    if (!checked.ok) {
       return {
         error: 'Invalid username',
         hint: 'Reddit username must match ^[A-Za-z0-9_-]+$'
       };
     }
+    username = checked.username;
   }
 
   const rawCount = args.count !== undefined && args.count !== null && args.count !== ''
@@ -84,12 +85,13 @@ async function(args) {
     const resp = await fetch(url, {credentials: 'include'});
     if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: resp.status === 404 ? 'User not found: ' + username : 'API error'};
     const d = await resp.json();
-    if (!d.data?.children) return {error: 'Unexpected response', hint: 'Reddit may be rate-limiting or returning a login page'};
-    const posts = d.data.children.map(c => ({
+    const children = redditExtractListingChildren(d);
+    if (!children) return {error: 'Unexpected response', hint: 'Reddit may be rate-limiting or returning a login page'};
+    const posts = children.map(c => ({
       id: c.data.name, title: c.data.title, subreddit: c.data.subreddit_name_prefixed,
       score: c.data.score, num_comments: c.data.num_comments, created_utc: c.data.created_utc,
-      permalink: 'https://www.reddit.com' + c.data.permalink,
-      selftext_preview: (c.data.selftext || '').substring(0, 200)
+      permalink: redditPermalinkUrl(c.data.permalink),
+      selftext_preview: redditSelftextPreview(c.data.selftext)
     }));
     allPosts.push(...posts);
     if (limit && allPosts.length > limit) {

@@ -20,18 +20,18 @@ async function(args) {
   const query = isUid ? 'uid=' + encodeURIComponent(args.id) : 'screen_name=' + encodeURIComponent(args.id);
 
   // Fetch basic profile info (and detail concurrently when uid is already known)
-  let resp, detailResp;
+  let infoRes, detailResp;
+  const infoOpts = {apiError: 'User not found', apiHint: 'Check uid or screen_name'};
   if (isUid) {
-    [resp, detailResp] = await Promise.all([
-      fetch('/ajax/profile/info?' + query, {credentials: 'include'}),
+    [infoRes, detailResp] = await Promise.all([
+      weiboFetchAjax('/ajax/profile/info?' + query, infoOpts),
       fetch('/ajax/profile/detail?uid=' + encodeURIComponent(args.id), {credentials: 'include'}).catch(() => null)
     ]);
   } else {
-    resp = await fetch('/ajax/profile/info?' + query, {credentials: 'include'});
+    infoRes = await weiboFetchAjax('/ajax/profile/info?' + query, infoOpts);
   }
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
-  const data = await resp.json();
-  if (!data.ok) return {error: 'User not found', hint: 'Check uid or screen_name'};
+  if (!infoRes.ok) return infoRes.error;
+  const data = infoRes.data;
 
   const u = data.data?.user;
   if (!u) return {error: 'User not found', hint: 'Check uid or screen_name'};
@@ -41,32 +41,13 @@ async function(args) {
     detailResp = await fetch('/ajax/profile/detail?uid=' + encodeURIComponent(u.id), {credentials: 'include'});
   }
   const detail = detailResp && detailResp.ok ? await detailResp.json().catch(() => null) : null;
-  const d = detail?.data || {};
 
-  return {
-    id: u.id,
-    screen_name: u.screen_name,
-    description: u.description || d.description || '',
-    location: u.location || '',
-    gender: u.gender === 'm' ? 'male' : u.gender === 'f' ? 'female' : 'unknown',
-    followers_count: u.followers_count,
-    following_count: u.friends_count,
-    statuses_count: u.statuses_count,
-    verified: u.verified || false,
+  return weiboMapUserProfile(u, detail?.data, {
     verified_type: u.verified_type,
     verified_reason: u.verified_reason || '',
-    domain: u.domain || '',
-    url: u.url || '',
-    avatar: u.avatar_hd || u.avatar_large || '',
-    profile_url: 'https://weibo.com' + (u.profile_url || '/u/' + u.id),
-    birthday: d.birthday || '',
-    created_at: d.created_at || '',
-    ip_location: d.ip_location || '',
-    company: d.company || '',
-    credit: d.sunshine_credit?.level || '',
     following: u.following || false,
     follow_me: u.follow_me || false,
     mbrank: u.mbrank || 0,
     svip: u.svip || 0
-  };
+  });
 }

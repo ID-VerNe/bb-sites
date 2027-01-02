@@ -15,9 +15,9 @@
 */
 
 async function(args) {
-  if (!args.id) return {error: 'Missing argument: id', hint: 'Use investing/search to find the numeric instrument ID, e.g. 6408'};
-  const id = String(args.id).trim();
-  if (!/^\d+$/.test(id)) return {error: 'Invalid argument: id must be a numeric instrument ID', hint: 'Use investing/search to find the numeric ID, e.g. 6408'};
+  const idCheck = investingRequireNumericId(args.id);
+  if (!idCheck.ok) return idCheck.error;
+  const id = idCheck.id;
 
   const periodMap = {annual: 'Annual', quarterly: 'Quarterly'};
   const periodInput = String(args.period || 'Annual').trim().toLowerCase();
@@ -32,12 +32,9 @@ async function(args) {
   });
   const url = 'https://api.investing.com/api/financialdata/revenue/chart/?' + params.toString();
 
-  const res = await investingFetchJson(url, undefined, 'revenue chart');
-  if (!res.ok) return {error: res.error, hint: res.hint};
-
-  const data = res.data || {};
-  const apiError = investingApiErrors(data);
-  if (apiError) return {error: apiError};
+  const res = await investingFetchApi(url, undefined, 'revenue chart');
+  if (!res.ok) return res.error;
+  const data = res.data;
 
   const chart = data.chart_data || {};
   const intervals = Array.isArray(chart.interval) ? chart.interval : [];

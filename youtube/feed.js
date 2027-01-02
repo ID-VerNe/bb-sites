@@ -22,10 +22,8 @@ async function(args) {
     return {error: 'Invalid feed type', hint: 'Use "home" or "subscriptions"'};
   }
 
-  const cfg = window.ytcfg?.data_ || {};
-  const apiKey = cfg.INNERTUBE_API_KEY;
-  const context = cfg.INNERTUBE_CONTEXT;
-  if (!apiKey || !context) return {error: 'YouTube config not found', hint: 'Make sure you are on youtube.com'};
+  const cfg = ytGetConfig();
+  if (cfg.error) return cfg.error;
 
   // Helper: build SAPISIDHASH for authenticated requests
   async function buildAuth() {
@@ -43,35 +41,6 @@ async function(args) {
     return 'SAPISIDHASH ' + timestamp + '_' + hashHex;
   }
 
-  // Helper: extract videos from lockupViewModel format
-  function extractFromLockup(lvm) {
-    if (!lvm || lvm.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO') return null;
-    const meta = lvm.metadata?.lockupMetadataViewModel;
-    const rows = meta?.metadata?.contentMetadataViewModel?.metadataRows || [];
-    let channel = '', viewsAndTime = '';
-    if (rows[0]?.metadataParts?.[0]) channel = rows[0].metadataParts[0].text?.content || '';
-    if (rows[1]?.metadataParts) viewsAndTime = rows[1].metadataParts.map(p => p.text?.content).filter(Boolean).join(' | ');
-    // If only 1 row of metadata, views/time is in first row's second part
-    if (!viewsAndTime && rows[0]?.metadataParts?.length > 1) {
-      viewsAndTime = rows[0].metadataParts.slice(1).map(p => p.text?.content).filter(Boolean).join(' | ');
-    }
-    let duration = '';
-    const overlays = lvm.contentImage?.thumbnailViewModel?.overlays || [];
-    for (const ov of overlays) {
-      for (const b of (ov.thumbnailBottomOverlayViewModel?.badges || [])) {
-        if (b.thumbnailBadgeViewModel?.text) duration = b.thumbnailBadgeViewModel.text;
-      }
-    }
-    return {
-      videoId: lvm.contentId,
-      title: meta?.title?.content || '',
-      channel,
-      duration,
-      viewsAndTime,
-      url: 'https://www.youtube.com/watch?v=' + lvm.contentId
-    };
-  }
-
   // For home feed, try ytInitialData first if on home page
   if (feedType === 'home' && location.pathname === '/') {
     const d = window.ytInitialData;
@@ -83,7 +52,7 @@ async function(args) {
         for (const item of (richGrid.contents || [])) {
           if (videos.length >= max) break;
           const lvm = item.richItemRenderer?.content?.lockupViewModel;
-          const video = extractFromLockup(lvm);
+          const video = ytExtractLockupVideo(lvm, {includeChannel: true});
           if (video) videos.push(video);
         }
         return {feed: 'home', source: 'page', videoCount: videos.length, videos};
@@ -94,19 +63,14 @@ async function(args) {
   // Use innertube browse API
   const browseId = feedType === 'subscriptions' ? 'FEsubscriptions' : 'FEwhat_to_watch';
   const authHeader = await buildAuth();
-  const headers = {'Content-Type': 'application/json'};
+  const extraHeaders = {};
   if (authHeader) {
-    headers['Authorization'] = authHeader;
-    headers['X-Goog-AuthUser'] = '0';
-    headers['X-Origin'] = 'https://www.youtube.com';
+    extraHeaders['Authorization'] = authHeader;
+    extraHeaders['X-Goog-AuthUser'] = '0';
+    extraHeaders['X-Origin'] = 'https://www.youtube.com';
   }
 
-  const resp = await fetch('/youtubei/v1/browse?key=' + apiKey + '&prettyPrint=false', {
-    method: 'POST',
-    credentials: 'include',
-    headers,
-    body: JSON.stringify({context, browseId})
-  });
+  const resp = await ytPostInnertube('browse', {browseId}, cfg, extraHeaders);
 
   if (!resp.ok) return {error: 'Feed API returned HTTP ' + resp.status};
   const data = await resp.json();
@@ -121,7 +85,7 @@ async function(args) {
       for (const item of (richGrid.contents || [])) {
         if (videos.length >= max) break;
         const lvm = item.richItemRenderer?.content?.lockupViewModel;
-        const video = extractFromLockup(lvm);
+        const video = ytExtractLockupVideo(lvm, {includeChannel: true});
         if (video) videos.push(video);
       }
     }

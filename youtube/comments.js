@@ -16,54 +16,33 @@
 
 async function(args) {
   const currentUrl = location.href;
-  let videoId = args.id;
   const max = Math.min(parseInt(args.count ?? args.max ?? args.limit) || 20, 100);
-
-  if (!videoId) {
-    const match = currentUrl.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
-    if (match) videoId = match[1];
-  }
+  const videoId = ytExtractVideoId(currentUrl, args.id);
   if (!videoId) return {error: 'No video ID', hint: 'Provide a video ID or navigate to a YouTube video page'};
 
-  const cfg = window.ytcfg?.data_ || {};
-  const apiKey = cfg.INNERTUBE_API_KEY;
-  const context = cfg.INNERTUBE_CONTEXT;
-  if (!apiKey || !context) return {error: 'YouTube config not found', hint: 'Make sure you are on youtube.com'};
+  const cfg = ytGetConfig();
+  if (cfg.error) return cfg.error;
 
   // Step 1: Get comment continuation token
   let continuationToken = null;
 
   // Try from current page ytInitialData first
   if (currentUrl.includes('watch?v=' + videoId) && window.ytInitialData) {
-    const results = window.ytInitialData.contents?.twoColumnWatchNextResults?.results?.results?.contents || [];
-    const commentSection = results.find(i => i.itemSectionRenderer?.targetId === 'comments-section');
-    continuationToken = commentSection?.itemSectionRenderer?.contents?.[0]?.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token;
+    continuationToken = ytExtractCommentToken(window.ytInitialData);
   }
 
   // If not on the page, fetch via next API
   if (!continuationToken) {
-    const nextResp = await fetch('/youtubei/v1/next?key=' + apiKey + '&prettyPrint=false', {
-      method: 'POST',
-      credentials: 'include',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({context, videoId})
-    });
+    const nextResp = await ytPostInnertube('next', {videoId}, cfg);
     if (!nextResp.ok) return {error: 'Failed to get video data: HTTP ' + nextResp.status};
     const nextData = await nextResp.json();
-    const results = nextData.contents?.twoColumnWatchNextResults?.results?.results?.contents || [];
-    const commentSection = results.find(i => i.itemSectionRenderer?.targetId === 'comments-section');
-    continuationToken = commentSection?.itemSectionRenderer?.contents?.[0]?.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token;
+    continuationToken = ytExtractCommentToken(nextData);
   }
 
   if (!continuationToken) return {error: 'No comment section found', hint: 'Comments may be disabled for this video'};
 
   // Step 2: Fetch comments using the continuation token
-  const commentResp = await fetch('/youtubei/v1/next?key=' + apiKey + '&prettyPrint=false', {
-    method: 'POST',
-    credentials: 'include',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({context, continuation: continuationToken})
-  });
+  const commentResp = await ytPostInnertube('next', {continuation: continuationToken}, cfg);
 
   if (!commentResp.ok) return {error: 'Failed to fetch comments: HTTP ' + commentResp.status};
   const commentData = await commentResp.json();

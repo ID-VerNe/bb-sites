@@ -49,7 +49,7 @@ async function(args) {
   if (!validTimes.includes(time)) {
     return {error: 'Invalid argument: time', hint: 'Allowed values: all, hour, day, week, month, year'};
   }
-  if (args.subreddit && !/^[A-Za-z0-9_]+$/.test(String(args.subreddit))) {
+  if (args.subreddit && !redditValidateSubreddit(args.subreddit).ok) {
     return {error: 'Invalid argument: subreddit', hint: 'Subreddit must contain only letters, numbers, and underscores'};
   }
   if (args.after && !/^[A-Za-z0-9_]+$/.test(String(args.after))) {
@@ -78,9 +78,10 @@ async function(args) {
     return {error: 'HTTP ' + resp.status, hint: resp.status === 404 ? 'Subreddit not found' : 'API error'};
   }
   const d = await resp.json();
-  if (!d.data?.children) return {error: 'Unexpected response', hint: 'Reddit may be rate-limiting or returning a login page'};
+  const children = redditExtractListingChildren(d);
+  if (!children) return {error: 'Unexpected response', hint: 'Reddit may be rate-limiting or returning a login page'};
 
-  const posts = d.data.children.map(c => ({
+  const posts = children.map(c => ({
     id: c.data.name,
     title: c.data.title,
     author: c.data.author,
@@ -89,8 +90,8 @@ async function(args) {
     num_comments: c.data.num_comments,
     created_utc: c.data.created_utc,
     url: c.data.url,
-    permalink: 'https://www.reddit.com' + c.data.permalink,
-    selftext_preview: (c.data.selftext || '').substring(0, 200),
+    permalink: redditPermalinkUrl(c.data.permalink),
+    selftext_preview: redditSelftextPreview(c.data.selftext),
     is_self: c.data.is_self,
     link_flair_text: c.data.link_flair_text || null
   }));
@@ -104,7 +105,7 @@ async function(args) {
     after: d.data.after || null,
     posts
   };
-  const fullUrl = 'https://www.reddit.com' + url;
+  const fullUrl = REDDIT_ORIGIN + url;
 
   return {
     __pinix_site_result: {

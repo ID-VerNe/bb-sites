@@ -20,33 +20,6 @@ async function(args) {
   let comment_id = null;
   let post_path = null;
 
-  const extractRedditPathname = (raw) => {
-    if (!raw || raw.startsWith('//')) return null;
-    if (raw.startsWith('/')) {
-      try {
-        const parsed = new URL(raw, 'https://www.reddit.com');
-        if (parsed.origin !== 'https://www.reddit.com') return null;
-        return parsed.pathname;
-      } catch (e) {
-        return null;
-      }
-    }
-    if (/^https?:\/\//i.test(raw)) {
-      try {
-        const parsed = new URL(raw);
-        const host = parsed.hostname.toLowerCase();
-        if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
-            (host !== 'reddit.com' && !/^[a-z0-9-]+\.reddit\.com$/.test(host))) {
-          return null;
-        }
-        return parsed.pathname;
-      } catch (e) {
-        return null;
-      }
-    }
-    return null;
-  };
-
   const commentFullname = input.match(/^t1_([a-z0-9]+)$/i);
   if (commentFullname) {
     // 入参是 reddit/thread 输出里的评论 fullname：仅凭评论 ID 无法反查帖子
@@ -64,25 +37,25 @@ async function(args) {
       // 没有板块信息时 Reddit 也接受 /comments/<post>/_/<comment>/ 形式
       post_path = '/comments/' + encodeURIComponent(postFullname[1]) + '/';
     } else {
-      const postPathname = extractRedditPathname(postArg);
-      const pm = postPathname ? postPathname.match(/^\/r\/([A-Za-z0-9_]+)\/comments\/([a-z0-9]+)(?:\/|$)/) : null;
-      if (!pm) {
+      const postRes = redditExtractPathname(postArg);
+      const parsedPost = postRes.ok ? redditParsePostPath(postRes.pathname) : null;
+      if (!parsedPost) {
         return {
           error: 'Cannot extract post path from post argument',
           hint: 'post 需要是帖子 URL（.../r/sub/comments/POST_ID/...）或 t3_xxx fullname'
         };
       }
-      post_path = '/r/' + encodeURIComponent(pm[1]) + '/comments/' + encodeURIComponent(pm[2]) + '/';
+      post_path = parsedPost.path;
     }
   } else {
-    const pathname = extractRedditPathname(input);
-    if (!pathname) {
+    const pathRes = redditExtractPathname(input);
+    if (!pathRes.ok) {
       return {error: 'Invalid Reddit comment URL', hint: 'Expected a reddit.com comment URL or /r/sub/comments/POST_ID/... path'};
     }
 
-    const postMatch = pathname.match(/^\/r\/([A-Za-z0-9_]+)\/comments\/([a-z0-9]+)(\/.*)?$/);
-    if (!postMatch) return {error: 'Cannot extract post path from URL', hint: 'Expected: /r/sub/comments/POST_ID/...'};
-    const rest = postMatch[3] || '';
+    const parsedPost = redditParsePostPath(pathRes.pathname);
+    if (!parsedPost) return {error: 'Cannot extract post path from URL', hint: 'Expected: /r/sub/comments/POST_ID/...'};
+    const rest = parsedPost.rest;
 
     // 支持的 URL 形态：
     //   /r/sub/comments/POST_ID/comment/COMMENT_ID/    (新 shreddit 样式)
@@ -96,7 +69,7 @@ async function(args) {
       return {error: 'Cannot extract comment_id from URL', hint: 'Expected: .../comment/<id>/ or .../comments/POST/slug/<id>/'};
     }
 
-    post_path = '/r/' + encodeURIComponent(postMatch[1]) + '/comments/' + encodeURIComponent(postMatch[2]) + '/';
+    post_path = parsedPost.path;
   }
 
   // 聚焦路径必须保留 `_` 占位段：/r/sub/comments/POST/_/COMMENT/.json。
@@ -108,25 +81,11 @@ async function(args) {
     return {error: 'HTTP ' + resp.status, hint: resp.status === 404 ? '帖子不存在，或 post 参数与评论不匹配' : 'Reddit 请求失败，请稍后重试'};
   }
   const d = await resp.json();
-  if (!d[0]?.data?.children?.[0]?.data) return {error: 'Unexpected response', hint: 'Post may be deleted or URL is incorrect'};
-  const post = d[0].data.children[0].data;
+  const post = redditExtractPostFromThread(d);
+  if (!post) return {error: 'Unexpected response', hint: 'Post may be deleted or URL is incorrect'};
 
   const commentsById = new Map();
-
-  function flatten(children, depth) {
-    for (const child of children) {
-      if (child.kind !== 't1') continue;
-      const c = child.data;
-      if (c?.name && !commentsById.has(c.name)) {
-        commentsById.set(c.name, {id: c.name, parent_id: c.parent_id, author: c.author, score: c.score, body: c.body, depth});
-      }
-      if (c.replies?.data?.children) {
-        flatten(c.replies.data.children, depth + 1);
-      }
-    }
-  }
-
-  flatten(d[1]?.data?.children || [], 0);
+  redditTraverseComments(d[1]?.data?.children || [], {commentsById});
   const target = commentsById.get('t1_' + comment_id);
   if (!target) {
     return {
@@ -146,7 +105,7 @@ async function(args) {
   chain.reverse();
 
   return {
-    post: {id: post.name, title: post.title, author: post.author, url: 'https://www.reddit.com' + (post.permalink || '')},
+    post: {id: post.name, title: post.title, author: post.author, url: redditPermalinkUrl(post.permalink)},
     target_comment: target,
     ancestor_chain: chain
   };

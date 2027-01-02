@@ -434,3 +434,101 @@ test("xiaohongshu/search.js clamps pageSize, restores previous pageSize in final
   assert.equal(r0.count, 1);
   assert.equal(m0, 1);
 });
+
+test("twitter/thread.js bounds pagination and extraction with optional count and max_pages", async () => {
+  let excessReads = 0;
+
+  function makeThreadPage(pageIdx, countPerPage, nextCursor, trapAfterIdx = null) {
+    const startId = 1000 + pageIdx * 100;
+    const entries = Array.from({ length: countPerPage }, (_, i) => {
+      const tweetResult = {
+        rest_id: String(startId + i),
+        core: { user_results: { result: { core: { screen_name: "u" + i, name: "U" + i } } } },
+        details: { full_text: "reply " + (startId + i), created_at_ms: 1797390890000 },
+        counts: { favorite_count: i, retweet_count: 0 }
+      };
+      if (trapAfterIdx !== null && i >= trapAfterIdx) {
+        return {
+          content: {
+            get itemContent() {
+              excessReads += 1;
+              return { tweet_results: { result: tweetResult } };
+            }
+          }
+        };
+      }
+      return { content: { itemContent: { tweet_results: { result: tweetResult } } } };
+    });
+    if (nextCursor) {
+      entries.push({
+        content: { entryType: "TimelineTimelineCursor", cursorType: "Bottom", value: nextCursor }
+      });
+    }
+    return {
+      data: {
+        threaded_conversation_with_injections_v2: {
+          instructions: [{ entries }]
+        }
+      }
+    };
+  }
+
+  async function runThread(args, trapAfterIdx = null) {
+    let fetchCalls = 0;
+    excessReads = 0;
+    const adapter = await loadAdapter("twitter/thread.js", {
+      fetch: async () => {
+        const pageIdx = fetchCalls++;
+        const nextCursor = pageIdx < 5 ? "cursor-" + (pageIdx + 1) : null;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => makeThreadPage(pageIdx, 20, nextCursor, pageIdx === 0 ? trapAfterIdx : null)
+        };
+      },
+      globals: {
+        document: { cookie: "ct0=testcsrf123", querySelectorAll: () => [] },
+        location: { href: "https://x.com/home" }
+      }
+    });
+    const res = plain(await adapter({ tweet_id: "1000", ...args }));
+    return { res, fetchCalls, excessReads };
+  }
+
+  // count="5" -> 1 fetch, 5 tweets, zero reads past index 5
+  const rCount5 = await runThread({ count: "5" }, 5);
+  assert.equal(rCount5.fetchCalls, 1);
+  assert.equal(rCount5.res.count, 5);
+  assert.equal(rCount5.res.tweets.length, 5);
+  assert.equal(rCount5.excessReads, 0, "Must not unwrap entries past count");
+
+  // max_pages="1" -> 1 fetch, 20 tweets
+  const rMax1 = await runThread({ max_pages: "1" });
+  assert.equal(rMax1.fetchCalls, 1);
+  assert.equal(rMax1.res.count, 20);
+
+  // Boundary clamping: count="0" / "-5" -> 1, count="200" -> 100, max_pages="0" -> 1, max_pages="99" -> 5
+  const rZero = await runThread({ count: "0" }, 1);
+  assert.equal(rZero.fetchCalls, 1);
+  assert.equal(rZero.res.count, 1);
+  assert.equal(rZero.excessReads, 0);
+
+  const rNeg = await runThread({ count: "-5", max_pages: "-2" }, 1);
+  assert.equal(rNeg.fetchCalls, 1);
+  assert.equal(rNeg.res.count, 1);
+
+  const rOver = await runThread({ count: "200", max_pages: "99" });
+  assert.equal(rOver.fetchCalls, 5);
+  assert.equal(rOver.res.count, 100);
+
+  // Default omitted -> backward-compatible 5 pages, 100 tweets
+  const rDef = await runThread({});
+  assert.equal(rDef.fetchCalls, 5);
+  assert.equal(rDef.res.count, 100);
+
+  // Non-numeric ignored -> fallback to defaults
+  const rNaN = await runThread({ count: "abc", max_pages: "xyz" });
+  assert.equal(rNaN.fetchCalls, 5);
+  assert.equal(rNaN.res.count, 100);
+});
+

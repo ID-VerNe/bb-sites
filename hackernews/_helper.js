@@ -27,3 +27,21 @@ function createConcurrencyLimiter(limit) {
     });
   };
 }
+
+async function fetchHnJson(url) {
+  let resp;
+  try {
+    resp = await fetch(url);
+  } catch (err) {
+    return {
+      ok: false,
+      error: {
+        error: 'Fetch failed: ' + (err && err.message ? err.message : String(err)),
+        hint: 'Request to ' + url + ' failed; the adapter must run in a hacker-news.firebaseio.com origin context',
+        url: url
+      }
+    };
+  }
+  if (!resp.ok) return { ok: false, error: { error: 'HTTP ' + resp.status } };
+  return { ok: true, data: await resp.json() };
+}

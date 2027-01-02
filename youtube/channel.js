@@ -15,10 +15,8 @@
 */
 
 async function(args) {
-  const cfg = window.ytcfg?.data_ || {};
-  const apiKey = cfg.INNERTUBE_API_KEY;
-  const context = cfg.INNERTUBE_CONTEXT;
-  if (!apiKey || !context) return {error: 'YouTube config not found', hint: 'Make sure you are on youtube.com'};
+  const cfg = ytGetConfig();
+  if (cfg.error) return cfg.error;
 
   const max = Math.min(parseInt(args.count ?? args.max ?? args.limit) || 10, 30);
   let browseId = args.id || '';
@@ -35,12 +33,7 @@ async function(args) {
   // If it's a handle, need to resolve it
   let resolvedBrowseId = browseId;
   if (browseId.startsWith('@')) {
-    const resolveResp = await fetch('/youtubei/v1/navigation/resolve_url?key=' + apiKey + '&prettyPrint=false', {
-      method: 'POST',
-      credentials: 'include',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({context, url: 'https://www.youtube.com/' + browseId})
-    });
+    const resolveResp = await ytPostInnertube('navigation/resolve_url', {url: 'https://www.youtube.com/@' + encodeURIComponent(browseId.slice(1))}, cfg);
     if (resolveResp.ok) {
       const resolveData = await resolveResp.json();
       resolvedBrowseId = resolveData.endpoint?.browseEndpoint?.browseId || browseId;
@@ -48,12 +41,7 @@ async function(args) {
   }
 
   // Fetch channel data
-  const resp = await fetch('/youtubei/v1/browse?key=' + apiKey + '&prettyPrint=false', {
-    method: 'POST',
-    credentials: 'include',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({context, browseId: resolvedBrowseId})
-  });
+  const resp = await ytPostInnertube('browse', {browseId: resolvedBrowseId}, cfg);
 
   if (!resp.ok) return {error: 'Channel API returned HTTP ' + resp.status, hint: resp.status === 404 ? 'Channel not found' : 'API error'};
   const data = await resp.json();
@@ -90,25 +78,9 @@ async function(args) {
       for (const shelf of shelfItems) {
         const items = shelf.shelfRenderer?.content?.horizontalListRenderer?.items || [];
         for (const item of items) {
-          const lvm = item.lockupViewModel;
-          if (lvm && lvm.contentType === 'LOCKUP_CONTENT_TYPE_VIDEO' && recentVideos.length < max) {
-            const meta = lvm.metadata?.lockupMetadataViewModel;
-            const rows = meta?.metadata?.contentMetadataViewModel?.metadataRows || [];
-            let viewsAndTime = (rows[0]?.metadataParts || []).map(p => p.text?.content).filter(Boolean).join(' | ');
-            const overlays = lvm.contentImage?.thumbnailViewModel?.overlays || [];
-            let duration = '';
-            for (const ov of overlays) {
-              for (const b of (ov.thumbnailBottomOverlayViewModel?.badges || [])) {
-                if (b.thumbnailBadgeViewModel?.text) duration = b.thumbnailBadgeViewModel.text;
-              }
-            }
-            recentVideos.push({
-              videoId: lvm.contentId,
-              title: meta?.title?.content || '',
-              duration,
-              viewsAndTime,
-              url: 'https://www.youtube.com/watch?v=' + lvm.contentId
-            });
+          if (recentVideos.length < max) {
+            const lockupVideo = ytExtractLockupVideo(item.lockupViewModel);
+            if (lockupVideo) recentVideos.push(lockupVideo);
           }
           // Also handle gridVideoRenderer (older format)
           if (item.gridVideoRenderer && recentVideos.length < max) {

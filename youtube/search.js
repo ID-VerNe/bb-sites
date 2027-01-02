@@ -18,19 +18,12 @@ async function(args) {
   const query = args.query || args.keyword || args.q;
   if (!query) return {error: 'Missing argument: query', hint: 'Provide a search query'};
 
-  const cfg = window.ytcfg?.data_ || {};
-  const apiKey = cfg.INNERTUBE_API_KEY;
-  const context = cfg.INNERTUBE_CONTEXT;
-  if (!apiKey || !context) return {error: 'YouTube config not found', hint: 'Make sure you are on youtube.com'};
+  const cfg = ytGetConfig();
+  if (cfg.error) return cfg.error;
 
   const max = Math.min(parseInt(args.count ?? args.max ?? args.limit) || 20, 50);
 
-  const resp = await fetch('/youtubei/v1/search?key=' + apiKey + '&prettyPrint=false', {
-    method: 'POST',
-    credentials: 'include',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({context, query})
-  });
+  const resp = await ytPostInnertube('search', {query}, cfg);
 
   if (!resp.ok) return {error: 'Search API returned HTTP ' + resp.status, hint: 'YouTube API error'};
 

@@ -87,6 +87,10 @@ function buildHnTree(branchingPerLevel) {
 }
 
 class MockDOMParser {
+  static constructCount = 0;
+  constructor() {
+    MockDOMParser.constructCount += 1;
+  }
   parseFromString(html) {
     const nextDataMatch = html.match(/<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
     const scriptMatches = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => ({
@@ -310,6 +314,7 @@ test("xiaoyuzhoufm/podcast bounds in-flight episode fetches to <= 4 and preserve
     });
   });
 
+  MockDOMParser.constructCount = 0;
   const adapter = await loadAdapter("xiaoyuzhoufm/podcast.js", tracker.fetch, {
     DOMParser: MockDOMParser
   });
@@ -319,6 +324,7 @@ test("xiaoyuzhoufm/podcast bounds in-flight episode fetches to <= 4 and preserve
   assert.ok(stats.maxConcurrentInFlight <= 4, `podcast peak concurrency was ${stats.maxConcurrentInFlight}`);
   assert.ok(stats.maxConcurrentInFlight >= 2, "podcast should run concurrently up to 4");
   assert.equal(stats.inFlight, 0);
+  assert.equal(MockDOMParser.constructCount, 1, "should reuse a single DOMParser instance per run");
   assert.equal(result.episodes.length, 20);
   assert.deepEqual(plain(result.episodes.map((ep) => ep.eid)), eids.slice(0, 20));
   assert.deepEqual(plain(result.episodes.map((ep) => ep.title)), eids.slice(0, 20).map((_, i) => "Episode " + i));
@@ -327,3 +333,112 @@ test("xiaoyuzhoufm/podcast bounds in-flight episode fetches to <= 4 and preserve
   assert.equal(result.episodes[5].playCount, null);
   assert.equal(result.episodes[19].playCount, 119);
 });
+
+test("xiaoyuzhoufm/podcast supports optional count (0..20) with clamping and single DOMParser allocation", async () => {
+  const pid = "626b46ea9cbbf0451cf5a962";
+  const buildId = "build-123";
+  const eids = Array.from({ length: 22 }, (_, i) => i.toString(16).padStart(24, "b"));
+  const nextData = {
+    buildId,
+    props: {
+      pageProps: {
+        podcast: {
+          title: "Bounded Podcast",
+          author: "Host",
+          description: "Podcast description",
+          subscriptionCount: 500,
+          episodeCount: 22,
+          latestEpisodePubDate: "2026-12-01"
+        }
+      }
+    }
+  };
+  const schema = {
+    "@context": "https://schema.org",
+    workExample: eids.map((_, i) => ({
+      name: "Episode " + i,
+      datePublished: "2026-12-01T00:00:00Z",
+      description: "Desc " + i
+    }))
+  };
+  const pageHtml = `<html><head><script id="__NEXT_DATA__">${JSON.stringify(nextData)}</script><script>${JSON.stringify(schema)}</script></head><body>${eids.map((eid) => `<a href="/episode/${eid}">${eid}</a>`).join("")}</body></html>`;
+
+  async function runWithCount(countArg) {
+    const tracker = createConcurrencyTracker(async (url) => {
+      if (url === "https://www.xiaoyuzhoufm.com/podcast/" + pid) {
+        return { ok: true, status: 200, text: async () => pageHtml };
+      }
+      const eid = url.match(/episode\/([a-f0-9]{24})\.json/)?.[1];
+      const idx = eids.indexOf(eid);
+      await delay(1);
+      return jsonResponse({
+        pageProps: {
+          episode: {
+            playCount: 100 + idx,
+            commentCount: 10 + idx,
+            favoriteCount: 5 + idx,
+            shownotes: `<p>Notes ${idx} <a href="https://example.com/${idx}">link</a></p>`
+          }
+        }
+      });
+    });
+    MockDOMParser.constructCount = 0;
+    const adapter = await loadAdapter("xiaoyuzhoufm/podcast.js", tracker.fetch, { DOMParser: MockDOMParser });
+    const args = countArg === undefined ? { pid } : { pid, count: countArg };
+    const result = plain(await adapter(args));
+    return { result, stats: tracker.stats(), parserCount: MockDOMParser.constructCount };
+  }
+
+  const r5 = await runWithCount("5");
+  assert.equal(r5.stats.totalCalls, 6);
+  assert.ok(r5.stats.maxConcurrentInFlight <= 4);
+  assert.equal(r5.parserCount, 1);
+  assert.equal(r5.result.episodes.length, 5);
+  assert.equal(r5.result.episodes[4].playCount, 104);
+
+  const r0 = await runWithCount("0");
+  assert.equal(r0.stats.totalCalls, 1);
+  assert.equal(r0.parserCount, 1);
+  assert.equal(r0.result.title, "Bounded Podcast");
+  assert.equal(r0.result.episodeCount, 22);
+  assert.deepEqual(r0.result.episodes, []);
+
+  const rNeg = await runWithCount("-1");
+  assert.equal(rNeg.stats.totalCalls, 1);
+  assert.deepEqual(rNeg.result.episodes, []);
+
+  const rOver = await runWithCount("99");
+  assert.equal(rOver.stats.totalCalls, 21);
+  assert.equal(rOver.parserCount, 1);
+  assert.equal(rOver.result.episodes.length, 20);
+
+  const rNaN = await runWithCount("abc");
+  assert.equal(rNaN.stats.totalCalls, 21);
+  assert.equal(rNaN.parserCount, 1);
+  assert.equal(rNaN.result.episodes.length, 20);
+});
+
+test("hackernews/top and hackernews/thread delegate fetch error and HTTP status handling to fetchHnJson", async () => {
+  const topNetFail = await loadAdapter("hackernews/top.js", async () => {
+    throw new TypeError("Failed to fetch");
+  });
+  const topNetRes = plain(await topNetFail({ count: "5" }));
+  assert.equal(topNetRes.error, "Fetch failed: Failed to fetch");
+  assert.match(topNetRes.hint, /hacker-news\.firebaseio\.com origin context/);
+  assert.equal(topNetRes.url, "https://hacker-news.firebaseio.com/v0/topstories.json");
+
+  const topHttpFail = await loadAdapter("hackernews/top.js", async () => jsonResponse({}, false, 503));
+  assert.deepEqual(plain(await topHttpFail({ count: "5" })), { error: "HTTP 503" });
+
+  const threadNetFail = await loadAdapter("hackernews/thread.js", async () => {
+    throw new TypeError("Network down");
+  });
+  const threadNetRes = plain(await threadNetFail({ id: "12345" }));
+  assert.equal(threadNetRes.error, "Fetch failed: Network down");
+  assert.match(threadNetRes.hint, /hacker-news\.firebaseio\.com origin context/);
+  assert.equal(threadNetRes.url, "https://hacker-news.firebaseio.com/v0/item/12345.json");
+
+  const threadHttpFail = await loadAdapter("hackernews/thread.js", async () => jsonResponse({}, false, 429));
+  assert.deepEqual(plain(await threadHttpFail({ id: "12345" })), { error: "HTTP 429" });
+});
+

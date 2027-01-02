@@ -106,3 +106,63 @@ function investingApiErrors(data) {
   var errors = data['@errors'];
   return Array.isArray(errors) ? errors.join('; ') : String(errors);
 }
+
+async function investingFetchApi(url, options, label) {
+  var res = await investingFetchJson(url, options, label);
+  if (!res.ok) return {ok: false, error: {error: res.error, hint: res.hint}};
+  var data = res.data || {};
+  var apiError = investingApiErrors(data);
+  if (apiError) return {ok: false, error: {error: apiError}};
+  return {ok: true, data: data};
+}
+
+function investingRequireNumericId(rawId) {
+  if (!rawId) {
+    return {ok: false, error: {error: 'Missing argument: id', hint: 'Use investing/search to find the numeric instrument ID, e.g. 6408'}};
+  }
+  var id = String(rawId).trim();
+  if (!investingIsNumericId(id)) {
+    return {ok: false, error: {error: 'Invalid argument: id must be a numeric instrument ID', hint: 'Use investing/search to find the numeric ID, e.g. 6408'}};
+  }
+  return {ok: true, id: id};
+}
+
+function investingValidateDateRange(args, options) {
+  var opts = options || {};
+  var from = args.from ? String(args.from).trim() : opts.defaultFrom;
+  var to = args.to
+    ? String(args.to).trim()
+    : (typeof opts.defaultTo === 'function' ? opts.defaultTo(from) : opts.defaultTo);
+  if (!investingIsIsoDate(from)) {
+    return {ok: false, error: {error: 'Invalid argument: from must be YYYY-MM-DD', hint: opts.fromHint}};
+  }
+  if (!investingIsIsoDate(to)) {
+    return {ok: false, error: {error: 'Invalid argument: to must be YYYY-MM-DD', hint: opts.toHint}};
+  }
+  if (from > to) {
+    return {ok: false, error: {error: 'Invalid date range: from must be on or before to'}};
+  }
+  return {ok: true, from: from, to: to};
+}
+
+async function investingFetchMarketMovers(domainPath, label) {
+  var url = 'https://api.investing.com/api/financialdata/table/domain/' + domainPath + '?fieldmap=stocks.marketMoversUS&filter-domain=www';
+  var res = await investingFetchApi(url, undefined, label);
+  if (!res.ok) return res.error;
+  var rows = Array.isArray(res.data.data) ? res.data.data : [];
+  return {
+    count: rows.length,
+    stocks: rows.map(function(d) {
+      return {
+        id: parseInt(d.pair, 10),
+        symbol: d.symbol,
+        name: d.name,
+        price: parseFloat(d.data && d.data[1]),
+        change_pct: parseFloat(d.data && d.data[2]),
+        volume: parseInt(d.volume, 10),
+        exchange: d.exchange_symbol,
+        url: investingSiteUrl(d.url)
+      };
+    })
+  };
+}

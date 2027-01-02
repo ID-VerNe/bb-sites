@@ -29,43 +29,13 @@ async function(args) {
   const count = Math.min(Math.max(Number.isFinite(parsedCount) ? parsedCount : 20, 1), 50);
 
   const topUrl = 'https://hacker-news.firebaseio.com/v0/topstories.json';
-  let resp;
-  try {
-    resp = await fetch(topUrl);
-  } catch (err) {
-    return {
-      error: 'Fetch failed: ' + (err && err.message ? err.message : String(err)),
-      hint: 'Request to ' + topUrl + ' failed; the adapter must run in a hacker-news.firebaseio.com origin context',
-      url: topUrl
-    };
-  }
-  if (!resp.ok) return {error: 'HTTP ' + resp.status};
-  const ids = await resp.json();
+  const topRes = await fetchHnJson(topUrl);
+  if (!topRes.ok) return topRes.error;
+  const ids = topRes.data;
   if (!Array.isArray(ids)) return {error: 'Unexpected response', hint: 'HN Firebase topstories response was not a list'};
 
   const selected = ids.slice(0, count);
-  const limit = typeof createConcurrencyLimiter === 'function'
-    ? createConcurrencyLimiter(4)
-    : (function(max) {
-        let active = 0;
-        const queue = [];
-        function next() {
-          while (active < max && queue.length > 0) {
-            const entry = queue.shift();
-            active += 1;
-            Promise.resolve().then(entry.fn).then(entry.resolve, entry.reject).finally(function() {
-              active -= 1;
-              next();
-            });
-          }
-        }
-        return function(fn) {
-          return new Promise(function(resolve, reject) {
-            queue.push({fn: fn, resolve: resolve, reject: reject});
-            next();
-          });
-        };
-      })(4);
+  const limit = createConcurrencyLimiter(4);
   const items = await Promise.all(selected.map(id => limit(async () => {
     const itemUrl = 'https://hacker-news.firebaseio.com/v0/item/' + id + '.json';
     try {

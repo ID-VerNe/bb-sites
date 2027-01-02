@@ -17,17 +17,13 @@ async function(args) {
   const query = String(args.query || '').trim();
   if (!query) return {error: 'Missing argument: query', hint: 'Provide a symbol or name, e.g. AAPL or bitcoin'};
 
-  const parsedCount = parseInt(args.count ?? args.max ?? args.limit, 10);
-  const countLimit = Math.min(Math.max(Number.isFinite(parsedCount) ? parsedCount : 20, 1), 50);
+  const countLimit = investingClampInt(args.count ?? args.max ?? args.limit, 20, 1, 50);
 
   const params = new URLSearchParams({q: query});
   const url = 'https://api.investing.com/api/search/v2/search?' + params.toString();
-  const res = await investingFetchJson(url, undefined, 'search');
-  if (!res.ok) return {error: res.error, hint: res.hint};
-
-  const data = res.data || {};
-  const apiError = investingApiErrors(data);
-  if (apiError) return {error: apiError};
+  const res = await investingFetchApi(url, undefined, 'search');
+  if (!res.ok) return res.error;
+  const data = res.data;
 
   const quotes = (Array.isArray(data.quotes) ? data.quotes : []).slice(0, countLimit).map(q => ({
     id: q.id,

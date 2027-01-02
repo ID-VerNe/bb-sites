@@ -15,13 +15,7 @@
 
 async function(args) {
   const currentUrl = location.href;
-  let videoId = args.id;
-
-  // Auto-detect from current page
-  if (!videoId) {
-    const match = currentUrl.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
-    if (match) videoId = match[1];
-  }
+  const videoId = ytExtractVideoId(currentUrl, args.id);
   if (!videoId) return {error: 'No video ID', hint: 'Provide a video ID or navigate to a YouTube video page'};
 
   const onVideoPage = currentUrl.includes('watch?v=' + videoId);
@@ -38,24 +32,14 @@ async function(args) {
     const results = d.contents?.twoColumnWatchNextResults?.results?.results?.contents || [];
     const primary = results.find(i => i.videoPrimaryInfoRenderer)?.videoPrimaryInfoRenderer;
 
-    let likeCount = '';
-    const menuRenderer = primary?.videoActions?.menuRenderer;
-    if (menuRenderer?.topLevelButtons) {
-      for (const btn of menuRenderer.topLevelButtons) {
-        const seg = btn.segmentedLikeDislikeButtonViewModel;
-        if (seg) {
-          likeCount = seg.likeButtonViewModel?.likeButtonViewModel?.toggleButtonViewModel?.toggleButtonViewModel?.defaultButtonViewModel?.buttonViewModel?.title || '';
-        }
-      }
-    }
+    const likeCount = ytExtractLikeCount(primary);
 
     // Channel info
     const secondary = results.find(i => i.videoSecondaryInfoRenderer)?.videoSecondaryInfoRenderer;
     const owner = secondary?.owner?.videoOwnerRenderer;
 
     // Comment count from section
-    const commentSection = results.find(i => i.itemSectionRenderer?.targetId === 'comments-section');
-    const commentToken = commentSection?.itemSectionRenderer?.contents?.[0]?.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token;
+    const commentToken = ytExtractCommentToken(d);
 
     // Chapters
     const chapters = [];
@@ -91,17 +75,10 @@ async function(args) {
   }
 
   // If not on the video page, use innertube next API for basic info
-  const cfg = window.ytcfg?.data_ || {};
-  const apiKey = cfg.INNERTUBE_API_KEY;
-  const context = cfg.INNERTUBE_CONTEXT;
-  if (!apiKey || !context) return {error: 'YouTube config not found', hint: 'Make sure you are on youtube.com'};
+  const cfg = ytGetConfig();
+  if (cfg.error) return cfg.error;
 
-  const resp = await fetch('/youtubei/v1/next?key=' + apiKey + '&prettyPrint=false', {
-    method: 'POST',
-    credentials: 'include',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({context, videoId})
-  });
+  const resp = await ytPostInnertube('next', {videoId}, cfg);
 
   if (!resp.ok) return {error: 'API returned HTTP ' + resp.status};
   const data = await resp.json();
@@ -110,17 +87,7 @@ async function(args) {
   const primary = results.find(i => i.videoPrimaryInfoRenderer)?.videoPrimaryInfoRenderer;
   const secondary = results.find(i => i.videoSecondaryInfoRenderer)?.videoSecondaryInfoRenderer;
   const owner = secondary?.owner?.videoOwnerRenderer;
-
-  let likeCount = '';
-  const menuRenderer = primary?.videoActions?.menuRenderer;
-  if (menuRenderer?.topLevelButtons) {
-    for (const btn of menuRenderer.topLevelButtons) {
-      const seg = btn.segmentedLikeDislikeButtonViewModel;
-      if (seg) {
-        likeCount = seg.likeButtonViewModel?.likeButtonViewModel?.toggleButtonViewModel?.toggleButtonViewModel?.defaultButtonViewModel?.buttonViewModel?.title || '';
-      }
-    }
-  }
+  const likeCount = ytExtractLikeCount(primary);
 
   return {
     videoId,

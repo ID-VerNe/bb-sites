@@ -16,15 +16,19 @@
 */
 
 async function(args) {
-  if (!args.id) return {error: 'Missing argument: id', hint: 'Use investing/search to find the numeric instrument ID, e.g. 6408'};
-  const id = String(args.id).trim();
-  if (!/^\d+$/.test(id)) return {error: 'Invalid argument: id must be a numeric instrument ID', hint: 'Use investing/search to find the numeric ID, e.g. 6408'};
+  const idCheck = investingRequireNumericId(args.id);
+  if (!idCheck.ok) return idCheck.error;
+  const id = idCheck.id;
 
-  const to = args.to ? String(args.to).trim() : new Date().toISOString().slice(0, 10);
-  const from = args.from ? String(args.from).trim() : new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
-  if (!investingIsIsoDate(from)) return {error: 'Invalid argument: from must be YYYY-MM-DD', hint: 'Example: --from 2026-01-01'};
-  if (!investingIsIsoDate(to)) return {error: 'Invalid argument: to must be YYYY-MM-DD', hint: 'Example: --to 2026-06-30'};
-  if (from > to) return {error: 'Invalid date range: from must be on or before to'};
+  const range = investingValidateDateRange(args, {
+    defaultFrom: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10),
+    defaultTo: new Date().toISOString().slice(0, 10),
+    fromHint: 'Example: --from 2026-01-01',
+    toHint: 'Example: --to 2026-06-30'
+  });
+  if (!range.ok) return range.error;
+  const from = range.from;
+  const to = range.to;
 
   const timeframeMap = {daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly'};
   const timeframeInput = String(args.timeframe || 'Daily').trim().toLowerCase();
@@ -39,12 +43,9 @@ async function(args) {
   });
   const url = 'https://api.investing.com/api/financialdata/historical/' + encodeURIComponent(id) + '?' + params.toString();
 
-  const res = await investingFetchJson(url, {headers: {'domain-id': 'www'}}, 'price history');
-  if (!res.ok) return {error: res.error, hint: res.hint};
-
-  const data = res.data || {};
-  const apiError = investingApiErrors(data);
-  if (apiError) return {error: apiError};
+  const res = await investingFetchApi(url, {headers: {'domain-id': 'www'}}, 'price history');
+  if (!res.ok) return res.error;
+  const data = res.data;
 
   const rows = Array.isArray(data.data) ? data.data : [];
   return {

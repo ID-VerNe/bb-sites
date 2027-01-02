@@ -21,39 +21,17 @@ async function(args) {
   const feature = parseInt(args.feature, 10) || 0;
 
   const params = new URLSearchParams({uid: String(args.uid), page: String(page), feature: String(feature)});
-  const resp = await fetch('/ajax/statuses/mymblog?' + params.toString(), {credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
-  const data = await resp.json();
-  if (!data.ok) return {error: 'API error: ' + (data.msg || 'unknown'), hint: 'Not logged in? Or user does not exist.'};
-
-  const strip = (html) => (html || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
-
-  const list = (data.data?.list || []).map(s => {
-    const item = {
-      id: s.idstr || String(s.id),
-      mblogid: s.mblogid,
-      text: s.text_raw || strip(s.text || ''),
-      created_at: s.created_at,
-      source: strip(s.source || ''),
-      reposts_count: s.reposts_count || 0,
-      comments_count: s.comments_count || 0,
-      likes_count: s.attitudes_count || 0,
-      is_long_text: !!s.isLongText,
-      pic_count: s.pic_num || 0,
-      url: 'https://weibo.com/' + encodeURIComponent(args.uid) + '/' + encodeURIComponent(s.mblogid || '')
-    };
-
-    if (s.retweeted_status) {
-      const rt = s.retweeted_status;
-      item.retweeted = {
-        id: rt.idstr || String(rt.id),
-        text: rt.text_raw || strip(rt.text || ''),
-        user: rt.user?.screen_name || '[deleted]'
-      };
-    }
-
-    return item;
+  const res = await weiboFetchAjax('/ajax/statuses/mymblog?' + params.toString(), {
+    apiHint: 'Not logged in? Or user does not exist.'
   });
+  if (!res.ok) return res.error;
+  const data = res.data;
+
+  const list = (data.data?.list || []).map(s => weiboMapStatus(s, {
+    includeUser: false,
+    urlUid: args.uid,
+    retweetVariant: 'basic'
+  }));
 
   return {
     uid: args.uid,

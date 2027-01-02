@@ -51,42 +51,12 @@ async function(args) {
   const MAX_COMMENT_FETCHES = 200;
   let remainingCommentBudget = MAX_COMMENT_FETCHES;
   const stats = {deleted_dead: 0, depth_truncated: 0, child_limit_truncated: 0, fetch_failed: 0, budget_truncated: 0};
-  const limit = typeof createConcurrencyLimiter === 'function'
-    ? createConcurrencyLimiter(4)
-    : (function(max) {
-        let active = 0;
-        const queue = [];
-        function next() {
-          while (active < max && queue.length > 0) {
-            const entry = queue.shift();
-            active += 1;
-            Promise.resolve().then(entry.fn).then(entry.resolve, entry.reject).finally(function() {
-              active -= 1;
-              next();
-            });
-          }
-        }
-        return function(fn) {
-          return new Promise(function(resolve, reject) {
-            queue.push({fn: fn, resolve: resolve, reject: reject});
-            next();
-          });
-        };
-      })(4);
+  const limit = createConcurrencyLimiter(4);
 
   const itemUrl = 'https://hacker-news.firebaseio.com/v0/item/' + encodeURIComponent(itemId) + '.json';
-  let resp;
-  try {
-    resp = await fetch(itemUrl);
-  } catch (err) {
-    return {
-      error: 'Fetch failed: ' + (err && err.message ? err.message : String(err)),
-      hint: 'Request to ' + itemUrl + ' failed; the adapter must run in a hacker-news.firebaseio.com origin context',
-      url: itemUrl
-    };
-  }
-  if (!resp.ok) return {error: 'HTTP ' + resp.status};
-  const item = await resp.json();
+  const itemRes = await fetchHnJson(itemUrl);
+  if (!itemRes.ok) return itemRes.error;
+  const item = itemRes.data;
   if (!item) return {error: 'Item not found', hint: 'Check the ID: ' + itemId};
   const rootUnavailable = !!(item.deleted || item.dead);
 

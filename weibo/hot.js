@@ -15,10 +15,9 @@
 async function(args) {
   const count = Math.min(parseInt(args.count) || 30, 50);
 
-  const resp = await fetch('/ajax/statuses/hot_band', {credentials: 'include'});
-  if (!resp.ok) return {error: 'HTTP ' + resp.status, hint: 'Not logged in?'};
-  const data = await resp.json();
-  if (!data.ok) return {error: 'API error', hint: 'Not logged in?'};
+  const res = await weiboFetchAjax('/ajax/statuses/hot_band', {apiError: 'API error'});
+  if (!res.ok) return res.error;
+  const data = res.data;
 
   const bandList = data.data?.band_list || [];
   const items = bandList.slice(0, count).map((item, i) => ({

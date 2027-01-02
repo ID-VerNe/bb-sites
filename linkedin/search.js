@@ -43,14 +43,16 @@ async function(args) {
   // actorName, postSlugUrl appear together; we also grab userGeneratedContentId
   const postMeta = [];
   const metaRe = new RegExp('\\\\"actorName\\\\":\\\\"([^"]+)\\\\"', 'g');
+  const postSlugRe = new RegExp('\\\\"postSlugUrl\\\\":\\\\"(https:[^"]+)\\\\"');
   let m;
   while ((m = metaRe.exec(html)) !== null) {
     const name = m[1];
     const pos = m.index;
     const nearby = html.substring(pos, Math.min(pos + 2000, html.length));
-    const rawSlug = (nearby.match(new RegExp('\\\\"postSlugUrl\\\\":\\\\"(https:[^"]+)\\\\"')) || [])[1] || '';
+    const rawSlug = (nearby.match(postSlugRe) || [])[1] || '';
     const slug = rawSlug.replace(/\\\\/g, '').split('\\"')[0];
     postMeta.push({name, slug});
+    if (postMeta.length >= maxResults) break;
   }
 
   // ── Step 2: Extract post text content ──
@@ -60,10 +62,16 @@ async function(args) {
   //   Format B (direct):    text directly in \"children\":[\"TEXT\"] with \\n newlines
 
   const textBlocks = [];
+  const seenKeys = new Set();
+  const targetTextCount = Math.min(postMeta.length, maxResults);
+  const p1Re = new RegExp('\\\\"children\\\\":\\[null,\\\\"(.*?)\\\\"\\]', 'g');
+  const p2Re = new RegExp('\\[\\\\"\\$\\\\",\\\\"br\\\\",null,\\{\\}\\],\\\\"(.*?)\\\\"\\]', 'g');
+  const directRe = new RegExp('\\\\"children\\\\":\\[\\\\"((?:[^"\\\\]|\\\\.)*)\\\\"\\], *\\\\"lineClamp\\\\"');
+  const altRe = new RegExp('\\\\"children\\\\":\\[\\\\"((?:[^"\\\\]|\\\\.){50,})\\\\"\\]');
   let searchIdx = 0;
   const tpMarker = '\\"textProps\\"';
 
-  while (true) {
+  while (textBlocks.length < targetTextCount) {
     const tpIdx = html.indexOf(tpMarker, searchIdx);
     if (tpIdx === -1) break;
 
@@ -75,15 +83,15 @@ async function(args) {
       // Format A: text in \"children\":[null,\"TEXT\"] and [\"$\",\"br\",null,{}],\"TEXT\"]
       const segments = [];
 
-      const p1 = new RegExp('\\\\"children\\\\":\\[null,\\\\"(.*?)\\\\"\\]', 'g');
+      p1Re.lastIndex = 0;
       let seg;
-      while ((seg = p1.exec(block)) !== null) {
+      while ((seg = p1Re.exec(block)) !== null) {
         const t = seg[1];
         if (t.length > 0 && !t.startsWith('$')) segments.push(t);
       }
 
-      const p2 = new RegExp('\\[\\\\"\\$\\\\",\\\\"br\\\\",null,\\{\\}\\],\\\\"(.*?)\\\\"\\]', 'g');
-      while ((seg = p2.exec(block)) !== null) {
+      p2Re.lastIndex = 0;
+      while ((seg = p2Re.exec(block)) !== null) {
         const t = seg[1];
         if (t.length > 0 && !t.startsWith('$')) segments.push(t);
       }
@@ -94,10 +102,10 @@ async function(args) {
     } else {
       // Format B: text directly in \"children\":[\"TEXT\"]
       // with \\n as newlines and lineClamp nearby
-      const directMatch = block.match(new RegExp('\\\\"children\\\\":\\[\\\\"((?:[^"\\\\]|\\\\.)*)\\\\"\\ ], *\\\\"lineClamp\\\\"'));
+      const directMatch = block.match(directRe);
       if (!directMatch) {
         // Try without lineClamp requirement
-        const altMatch = block.match(new RegExp('\\\\"children\\\\":\\[\\\\"((?:[^"\\\\]|\\\\.){50,})\\\\"\\]'));
+        const altMatch = block.match(altRe);
         if (altMatch) {
           fullText = altMatch[1].replace(/\\\\n/g, '\n');
         }
@@ -119,7 +127,8 @@ async function(args) {
 
       // Deduplicate: skip if we already have a block with the same start
       const key = fullText.substring(0, 100);
-      if (!textBlocks.some(b => b.text.substring(0, 100) === key)) {
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
         textBlocks.push({pos: tpIdx, text: fullText});
       }
     }

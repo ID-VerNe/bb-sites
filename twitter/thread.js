@@ -4,7 +4,9 @@
   "description": "获取 Twitter 推文对话线程 (Get Twitter tweet thread and replies: author, text, replies, stats)",
   "domain": "x.com",
   "args": {
-    "tweet_id": {"required": true, "description": "Tweet ID (numeric) or full URL"}
+    "tweet_id": {"required": true, "description": "Tweet ID (numeric) or full URL"},
+    "count": {"required": false, "description": "Maximum number of tweets to return (1-100)"},
+    "max_pages": {"required": false, "description": "Maximum GraphQL pages to fetch (default 5, range 1-5)"}
   },
   "capabilities": ["network"],
   "readOnly": true,
@@ -32,9 +34,15 @@ async function(args) {
   const fieldToggles = JSON.stringify({withArticleRichContentState: true, withArticlePlainText: false});
   const tweetDetailQueryId = findGraphQLQueryId('TweetDetail', 'nBS-WpgA6ZG0CyNHD517JQ');
 
-  let tweets = [], seen = new Set(), cursor = null, maxPages = 5;
+  const parsedCount = parseInt(args.count, 10);
+  const limit = Number.isFinite(parsedCount) ? Math.min(Math.max(parsedCount, 1), 100) : Infinity;
+  const parsedMaxPages = parseInt(args.max_pages, 10);
+  const maxPages = Number.isFinite(parsedMaxPages) ? Math.min(Math.max(parsedMaxPages, 1), 5) : 5;
+
+  let tweets = [], seen = new Set(), cursor = null;
 
   function extractTweet(r) {
+    if (tweets.length >= limit) return;
     const parsed = unwrapTwitterTweet(r);
     if (!parsed || seen.has(parsed.id)) return;
     seen.add(parsed.id);
@@ -87,13 +95,17 @@ async function(args) {
         }
 
         extractTweet(entry.content?.itemContent?.tweet_results?.result);
+        if (tweets.length >= limit) break;
         for (const item of (entry.content?.items || [])) {
           extractTweet(item.item?.itemContent?.tweet_results?.result);
+          if (tweets.length >= limit) break;
         }
+        if (tweets.length >= limit) break;
       }
+      if (tweets.length >= limit) break;
     }
 
-    if (!nextCursor || nextCursor === cursor) break;
+    if (tweets.length >= limit || !nextCursor || nextCursor === cursor) break;
     cursor = nextCursor;
   }
 
